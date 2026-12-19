@@ -32,6 +32,14 @@ class NodeConfig:
     login_tip: str = "Type H for help, B to disconnect."
     show_status_after_login: bool = True
     require_password: bool = True
+    # AX.25: log in as the link's source callsign (SSID stripped) with no prompts.
+    # The radio link already identifies the station; sysop commands still need a password.
+    ax25_auto_login: bool = True
+    # RF sysop access by challenge/response (Kantronics RTEXT style): one passphrase per
+    # sysop callsign (separate from the Telnet password; stored readable because the
+    # challenge asks for individual characters), and how many positions each SYS asks for.
+    rf_sysop_passphrases: dict[str, str] = field(default_factory=dict)
+    rf_sysop_challenge_len: int = 6
     support_contact: str = ""
     website_url: str = ""
     # Hierarchy position for bulletin routing, most-specific last
@@ -89,6 +97,11 @@ class KissConfig:
     baud: int = 9600
     # Maximum packet length in bytes (PACLEN)
     paclen: int = 236
+    # MAXFRAME: unacknowledged I frames in flight on a connected link (1..7)
+    maxframe: int = 4
+    # Seconds between our UA and the session banner on an incoming RF connect, so the UA
+    # goes out alone and fast (peers with short connect timers re-send SABM otherwise).
+    connect_banner_delay: float = 3.0
     # KISS over TCP (Dire Wolf, soundmodem, etc.)
     tcp_host: str = ""
     tcp_port: int = 8001
@@ -236,7 +249,12 @@ def _build_node(d: dict) -> NodeConfig:
               "login_tip", "support_contact", "website_url"):
         if k in d:
             object.__setattr__(c, k, str(d[k]))
-    for k in ("show_status_after_login", "require_password"):
+    if "rf_sysop_passphrases" in d:
+        object.__setattr__(c, "rf_sysop_passphrases",
+                           {str(k).upper(): str(v) for k, v in dict(d["rf_sysop_passphrases"]).items()})
+    if "rf_sysop_challenge_len" in d:
+        object.__setattr__(c, "rf_sysop_challenge_len", int(d["rf_sysop_challenge_len"]))
+    for k in ("show_status_after_login", "require_password", "ax25_auto_login"):
         if k in d:
             object.__setattr__(c, k, bool(d[k]))
     if "hierarchy" in d:
@@ -310,6 +328,10 @@ def _build_kiss(d: dict) -> KissConfig:
         object.__setattr__(c, "baud", int(d["baud"]))
     if "paclen" in d:
         object.__setattr__(c, "paclen", int(d["paclen"]))
+    if "maxframe" in d:
+        object.__setattr__(c, "maxframe", int(d["maxframe"]))
+    if "connect_banner_delay" in d:
+        object.__setattr__(c, "connect_banner_delay", float(d["connect_banner_delay"]))
     if "tcp_host" in d:
         object.__setattr__(c, "tcp_host", str(d["tcp_host"]))
     if "tcp_port" in d:
@@ -473,8 +495,19 @@ def save_config(config: AppConfig, path: str) -> None:
     existing.setdefault("node", {})
     for k in ("node_call", "node_alias", "owner_name", "qth", "node_locator",
               "motd", "branding_name", "welcome_title", "welcome_body",
-              "login_tip", "support_contact", "website_url"):
+              "login_tip", "support_contact", "website_url",
+              "ax25_auto_login", "rf_sysop_challenge_len"):
         existing["node"][k] = getattr(config.node, k)
+    existing["node"]["rf_sysop_passphrases"] = dict(config.node.rf_sysop_passphrases)
+
+    # Radio (KISS) and beacon settings edited from the console
+    kiss = existing.setdefault("kiss", {})
+    for k in ("tcp_host", "tcp_port", "device", "baud", "paclen", "maxframe",
+              "connect_banner_delay"):
+        kiss[k] = getattr(config.kiss, k)
+    beacon = existing.setdefault("beacon", {})
+    for k in ("text", "interval_seconds", "path"):
+        beacon[k] = getattr(config.beacon, k)
 
     # Write scalar sections (everything except forward.neighbor which is AoT)
     fwd_scalars = {
@@ -565,6 +598,8 @@ def _dict_to_toml(d: dict, prefix: str = "") -> list[str]:
     for k, v in scalars:
         if isinstance(v, bool):
             lines.append(f"{k} = {'true' if v else 'false'}\n")
+        elif isinstance(v, float):
+            lines.append(f"{k} = {v!r}\n")
         elif isinstance(v, int):
             lines.append(f"{k} = {v}\n")
         elif isinstance(v, list):

@@ -9,7 +9,7 @@
 <body>
 
 <nav>
-  <span class="nav-brand">py<span>Bulletin</span> <span style="color:var(--warn);font-size:.75rem;font-weight:600;letter-spacing:.04em">SYSTEM OPERATOR</span></span>
+  <span class="nav-brand">py<span>PBBS</span> <span style="color:var(--warn);font-size:.75rem;font-weight:600;letter-spacing:.04em">SYSTEM OPERATOR</span></span>
   <div class="nav-links" id="nav-links" style="display:none">
     <button onclick="showView('dashboard')"  id="nav-dashboard">Dashboard</button>
     <button onclick="showView('messages')"   id="nav-messages">Messages</button>
@@ -443,8 +443,17 @@
   <div class="section-header">
     <h2>Node Configuration</h2>
   </div>
+  <p style="opacity:.75;margin:0 0 .75rem">Saving restarts the BBS core, which disconnects RF and Telnet sessions.</p>
   <div class="card">
     <div id="config-form"></div>
+    <h3 style="margin:1rem 0 .5rem">RF sysop passphrases</h3>
+    <p style="opacity:.75;margin:0 0 .5rem">Callsigns with a passphrase: <b id="cfg-pp-calls">none</b>.
+      Passphrases are never shown. To set one, enter a callsign and a new passphrase (18+ non-space characters).
+      To remove one, enter the callsign and leave the passphrase empty.</p>
+    <div class="form-row-inline">
+      <div class="form-row"><label for="cfg-pp-call">Callsign</label><input type="text" id="cfg-pp-call"></div>
+      <div class="form-row"><label for="cfg-pp-phrase">Passphrase</label><input type="password" id="cfg-pp-phrase" autocomplete="new-password"></div>
+    </div>
     <div style="display:flex;gap:.5rem;margin-top:.5rem">
       <button class="btn btn-primary" onclick="saveConfig()">Save</button>
       <button class="btn btn-ghost" onclick="loadConfig()">Reset</button>

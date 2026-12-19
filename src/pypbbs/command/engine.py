@@ -184,6 +184,8 @@ class CommandEngine:
             # Forwarding (sysop)
             "F":  self._cmd_forward,
             "SYSOP": self._cmd_sysop_control,
+            "SYS":   self._cmd_sys_challenge,
+            "REG":   self._cmd_register,
             "FL": self._cmd_forward_list,
             "FN": self._cmd_forward_path,
             "FD": self._cmd_forward_drop,
@@ -282,6 +284,26 @@ class CommandEngine:
     # ------------------------------------------------------------------
 
     # Aliases → canonical command name for help lookup
+    # Detailed-help topics that only sysops see
+    _SYSOP_HELP = frozenset({"SH", "SR", "U", "DU", "DS", "EU", "F", "FL", "FN", "FD", "SYSOP"})
+
+    def _help_full(self, sysop: bool) -> str:
+        """The ?? menu: the SYSOP section only for sysops; on RF, SYS for listed callsigns."""
+        text = self._st.get("help.short")
+        if sysop:
+            return text
+        lines = text.split("\n")
+        start = next((i for i, l in enumerate(lines) if l.startswith(" SYSOP ")), None)
+        end = next((i for i, l in enumerate(lines) if l.startswith("?<cmd>")), None)
+        if start is None or end is None:
+            return text
+        keep = lines[:start]
+        if (self._s.meta.channel == "ax25"
+                and self._user.call.upper() in self._cfg.node.rf_sysop_passphrases):
+            keep.append(" SYSOP    SYS    RF sysop challenge\r")
+        keep.append("?<cmd> detail  e.g. ?L ?S ?K ?R ?N\r")
+        return "\n".join(keep + lines[end + 1:])
+
     _HELP_ALIASES: dict[str, str] = {
         "RP": "R", "RA": "R",
         "LL": "L", "LM": "L", "LB": "L", "LT": "L",
@@ -303,6 +325,11 @@ class CommandEngine:
 
     async def _cmd_help(self, args: str) -> None:
         cmd = args.strip().upper()
+        sysop = self._is_sysop()
+        # Sysop-only help stays hidden from everyone else (?SH, ?U, ?F, ?SYSOP, ...)
+        if not sysop and self._HELP_ALIASES.get(cmd, cmd) in self._SYSOP_HELP:
+            await self._s.send(f"\r\nNo detailed help for {cmd}.\r\n")
+            return
         if cmd == "SYSOP":
             await self._s.send("\r\n  SYSOP STATUS | WEB ON/OFF | PUBLIC ON/OFF | FORWARD ON/OFF | BEACON ON/OFF | PACTOR ON/OFF | RADIO OFF/KISS_SERIAL/KISS_TCP\r\n  Core feature changes restart the BBS and disconnect sessions.\r\n")
             return
@@ -310,7 +337,7 @@ class CommandEngine:
             await self._s.send(self._st.get("help.compact"))
             return
         if cmd == "?":
-            await self._s.send(self._st.get("help.short"))
+            await self._s.send(self._help_full(sysop))
             return
         # Resolve alias to canonical name
         canonical = self._HELP_ALIASES.get(cmd, cmd)
@@ -427,23 +454,37 @@ class CommandEngine:
     # ------------------------------------------------------------------
 
     async def _cmd_stats(self, args: str) -> None:
+        from ..activity import ACTIVITY
         total   = await self._store.count_messages()
         new_p   = await self._store.count_messages(status=STATUS_NEW, msg_type=MSG_PRIVATE)
         new_b   = await self._store.count_messages(status=STATUS_NEW, msg_type=MSG_BULLETIN)
         users   = len(await self._store.list_users())
         wp      = await self._store.count_wp_entries()
         cfg     = self._cfg
-        lines = [
-            "\r\n",
-            f"  Node     : {cfg.node.node_call}  ({cfg.node.qth})\r\n",
-            f"  Messages : {total} total  {new_p} new private  {new_b} new bulletins\r\n",
-            f"  Users    : {users}\r\n",
-            f"  WP entries: {wp}\r\n",
+
+        up = int(ACTIVITY.uptime())
+        d, rem = divmod(up, 86400)
+        h, rem = divmod(rem, 3600)
+        uptime = (f"{d}d " if d else "") + f"{h}h {rem // 60}m"
+        sessions = ACTIVITY.sessions()
+        rf = sum(1 for _, ch in sessions if ch == "ax25")
+        heard = ACTIVITY.heard_stations()
+        rf_stations = len({c for _, c, v in heard if str(v).startswith("RF")})
+
+        rows = [
+            ("Node", f"{cfg.node.node_call}  ({cfg.node.qth})"),
+            ("Software", f"pyPBBS {__version__}"),
+            ("Uptime", uptime),
+            ("Sessions", f"{len(sessions)} now ({rf} RF, {len(sessions) - rf} Telnet)"),
+            ("Messages", f"{total} total, {new_p} new private, {new_b} new bulletins"),
+            ("Users", f"{users} registered"),
+            ("White Pages", f"{wp} entries"),
+            ("RF heard", f"{rf_stations} stations, {ACTIVITY.rf_frames()} frames since start"),
         ]
-        neighbors = cfg.forward.neighbors
-        if neighbors:
-            lines.append(f"  Neighbors: {', '.join(n.call for n in neighbors)}\r\n")
-        await self._s.send("".join(lines))
+        if cfg.forward.neighbors:
+            rows.append(("Neighbors", ", ".join(n.call for n in cfg.forward.neighbors)))
+        width = max(len(k) for k, _ in rows)
+        await self._s.send("\r\n" + "".join(f"  {k:<{width}} : {v}\r\n" for k, v in rows))
 
     # ------------------------------------------------------------------
     # WHOAMI — show current session info
@@ -498,7 +539,7 @@ class CommandEngine:
 
     async def _cmd_edit_terminal(self, args: str) -> None:
         """ED n — interactively edit subject and body of message n."""
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
         ids = self._parse_id_list(args)
@@ -562,7 +603,7 @@ class CommandEngine:
 
     async def _cmd_move(self, args: str) -> None:
         """MOVE n call[@bbs] — reassign message n to a different recipient."""
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
         parts = args.split(None, 1)
@@ -1020,7 +1061,7 @@ class CommandEngine:
         if msg.msg_type == MSG_PRIVATE:
             call = self._user.call
             is_mine = (call == msg.to_call or call == msg.from_call
-                       or self._user.privilege == PRIV_SYSOP)
+                       or self._is_sysop())
             if not is_mine:
                 await self._s.send(self._st.get("read.not_yours", id=msg_id))
                 return
@@ -1252,7 +1293,7 @@ class CommandEngine:
             await self._s.send(s.get("kill.held", id=msg_id))
             return
 
-        is_sysop = self._user.privilege == PRIV_SYSOP
+        is_sysop = self._is_sysop()
         is_mine  = (self._user.call in (msg.from_call, msg.to_call))
         if not (is_mine or is_sysop):
             await self._s.send(s.get("kill.not_yours"))
@@ -1274,7 +1315,7 @@ class CommandEngine:
         KK B        kill all bulletins
         KK P        kill all personal mail (sysop only)
         """
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
 
@@ -1361,7 +1402,7 @@ class CommandEngine:
 
     async def _cmd_edit_body(self, args: str) -> None:
         """EM msg# — edit only the body of a message."""
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
         ids = self._parse_id_list(args)
@@ -1475,15 +1516,27 @@ class CommandEngine:
         s    = self._st
         user = self._user
 
-        # Verify current password — labels right-justified to colon at column 18
-        await self._s.send(f"  {'Current password':>16}: ")
-        old_pw = await self._s._readline_hidden()
-        if not verify_password(old_pw, user.password_hash):
-            await self._s.send("  Incorrect password.\r\n")
-            return
+        if not user.password_hash:
+            await self._s.send("\r\n  No password is set for this callsign yet. Choose one now.\r\n")
+            if self._s.meta.channel == "ax25":
+                await self._s.send(
+                    "  Note: RF is not encrypted, so a password typed here goes out in the clear.\r\n"
+                    "  To set it privately, type REG for a code and finish over Telnet.\r\n"
+                    "  Press Enter at New password to cancel.\r\n"
+                )
+        else:
+            # Verify current password — labels right-justified to colon at column 18
+            await self._s.send(f"  {'Current password':>16}: ")
+            old_pw = await self._s._readline_hidden()
+            if not verify_password(old_pw, user.password_hash):
+                await self._s.send("  Incorrect password.\r\n")
+                return
 
         await self._s.send(f"  {'New password':>16}: ")
         new_pw = await self._s._readline_hidden()
+        if not new_pw and not user.password_hash:
+            await self._s.send("  No password set.\r\n")
+            return
         if len(new_pw) < 6:
             await self._s.send("  Password must be at least 6 characters.\r\n")
             return
@@ -1503,13 +1556,86 @@ class CommandEngine:
     # F [neighbor] — trigger forwarding session  [sysop]
     # ------------------------------------------------------------------
 
-    async def _cmd_sysop_control(self, args: str) -> None:
-        """Manage optional node features from an authenticated SYSOP session."""
-        if self._user.privilege != PRIV_SYSOP or not self._s.password_authenticated:
+    def _is_sysop(self) -> bool:
+        """Sysop privilege that is usable in this session.
+
+        RF sessions log in by callsign alone, so on RF sysop rights come only from passing
+        the SYS challenge with that callsign's passphrase from the config (no database
+        privilege needed, so the Telnet password never doubles as RF sysop access), or from
+        a sysop-privileged account that logged in with a password.
+        """
+        if getattr(self._s, "rf_sysop", False):
+            return True
+        if self._user.privilege != PRIV_SYSOP:
+            return False
+        if self._s.meta.channel == "ax25":
+            return bool(self._s.password_authenticated)
+        return True
+
+    async def _cmd_register(self, args: str) -> None:
+        """REG — on RF, issue a one-time code for setting (or resetting) the Telnet password."""
+        from .. import registration
+        if self._s.meta.channel != "ax25":
+            await self._s.send("\r\n  REG works on RF. Telnet users can change their password with O PW.\r\n")
+            return
+        code = await registration.issue(self._store, self._user.call)
+        tel = self._cfg.telnet
+        port = getattr(tel, "port", None) or (tel.ports[0] if getattr(tel, "ports", None) else "")
+        LOG.info("session: registration code issued to %s on RF", self._user.call)
+        await self._s.send(
+            f"\r\n  Registration code for {self._user.call}: {code}"
+            f"\r\n  Valid {registration.CODE_TTL // 60} minutes, one use. Telnet to this node"
+            f"{f' (port {port})' if port else ''}, log in as {self._user.call},"
+            "\r\n  press Enter at Password, then give the code and choose a password.\r\n"
+        )
+
+    async def _cmd_sys_challenge(self, args: str) -> None:
+        """SYS — RF sysop challenge: answer with the passphrase characters at the given positions."""
+        import hmac
+        import secrets
+        from ..auth_logging import log_auth_failure
+
+        node = self._cfg.node
+        call = self._user.call.upper()
+        if self._s.meta.channel != "ax25":
+            await self._s.send("\r\n  SYS is for RF sessions; Telnet sysops log in with their password.\r\n")
+            return
+        if self._is_sysop():
+            await self._s.send("\r\n  Already authenticated as sysop.\r\n")
+            return
+        phrase = node.rf_sysop_passphrases.get(call, "")
+        usable = [i for i, ch in enumerate(phrase) if not ch.isspace()]
+        want = max(1, node.rf_sysop_challenge_len)
+        if not phrase or len(usable) < max(want * 3, 16):
             await self._s.send(self._st.get("error.no_permission"))
             return
-        if self._s.meta.channel != "telnet":
-            await self._s.send("\r\n  SYSOP service control is available over Telnet only.\r\n")
+        if getattr(self, "_sys_failures", 0) >= 3:
+            await self._s.send("\r\n  SYS locked for this session. Reconnect to try again.\r\n")
+            return
+
+        picks = []
+        pool = list(usable)
+        for _ in range(want):
+            picks.append(pool.pop(secrets.randbelow(len(pool))))
+        await self._s.send("\r\n  " + " ".join(str(i + 1) for i in picks) + "\r\n> ")
+        answer = "".join((await self._s._readline()).split())
+        expected = "".join(phrase[i] for i in picks)
+        if hmac.compare_digest(answer.encode(), expected.encode()):
+            self._s.grant_sysop_auth()
+            LOG.info("session: %s passed the RF SYS challenge", call)
+            await self._s.send("\r\n  Sysop access granted for this session.\r\n")
+            return
+        self._sys_failures = getattr(self, "_sys_failures", 0) + 1
+        log_auth_failure(call, self._s.meta.peer, "ax25", "bad_sys_challenge")
+        await self._s.send("\r\n  Incorrect.\r\n")
+
+    async def _cmd_sysop_control(self, args: str) -> None:
+        """Manage optional node features from an authenticated SYSOP session."""
+        if not self._is_sysop() or not self._s.password_authenticated:
+            await self._s.send(self._st.get("error.no_permission"))
+            return
+        if self._s.meta.channel not in ("telnet", "ax25"):
+            await self._s.send("\r\n  SYSOP service control is available over Telnet or RF only.\r\n")
             return
 
         import asyncio
@@ -1601,7 +1727,7 @@ class CommandEngine:
         asyncio.create_task(sysop_control.restart_core_later())
 
     async def _cmd_forward(self, args: str) -> None:
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
 
@@ -1693,11 +1819,11 @@ class CommandEngine:
         hp = self._s.heard_provider
         if hp is None:
             await self._s.send(
-                "\r\n  Heard list only available on RF (AX.25) sessions.\r\n"
+                "\r\n  The heard list is not available here.\r\n"
             )
             return
 
-        entries = hp()   # list of (datetime, callsign, port)
+        entries = hp()   # list of (datetime, callsign, via)
         if not entries:
             await self._s.send("\r\n  No stations heard recently.\r\n")
             return
@@ -1706,9 +1832,12 @@ class CommandEngine:
         recent = list(reversed(entries[-20:]))
         lines = ["\r\n  Recently heard stations:\r\n",
                  "  " + "-" * 42 + "\r\n"]
-        for dt, call, port in recent:
+        from ..activity import ACTIVITY
+        for dt, call, via in recent:
             age = int((datetime.now(timezone.utc) - dt).total_seconds() // 60)
-            lines.append(f"  {call:<10}  port {port}  {age:>4} min ago\r\n")
+            count = ACTIVITY.heard_count(call, via)
+            unit = "frames" if str(via).startswith("RF") else "logins"
+            lines.append(f"  {call:<10}  {via:<7} {age:>4} min ago  {count:>5} {unit}\r\n")
         await self._s.send("".join(lines))
 
     # ------------------------------------------------------------------
@@ -1717,7 +1846,7 @@ class CommandEngine:
 
     async def _cmd_forward_list(self, args: str) -> None:
         """FL [bbs] — list messages pending forwarding (optionally to a specific BBS)."""
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
         bbs_filter = args.strip().upper() or None
@@ -1750,7 +1879,7 @@ class CommandEngine:
 
     async def _cmd_forward_path(self, args: str) -> None:
         """FN msg# — list BBSes a message has been forwarded to."""
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
         ids = self._parse_id_list(args)
@@ -1770,7 +1899,7 @@ class CommandEngine:
 
     async def _cmd_forward_drop(self, args: str) -> None:
         """FD msg# BBS — remove a message from the forward queue to a specific BBS."""
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
         parts = args.split(None, 1)
@@ -1797,7 +1926,7 @@ class CommandEngine:
     # ------------------------------------------------------------------
 
     async def _cmd_sysop_hold(self, args: str) -> None:
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
         ids = self._parse_id_list(args)
@@ -1817,7 +1946,7 @@ class CommandEngine:
     # ------------------------------------------------------------------
 
     async def _cmd_sysop_release(self, args: str) -> None:
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
         ids = self._parse_id_list(args)
@@ -1837,7 +1966,7 @@ class CommandEngine:
     # ------------------------------------------------------------------
 
     async def _cmd_users(self, args: str) -> None:
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
 
@@ -1866,7 +1995,7 @@ class CommandEngine:
 
     async def _cmd_user_detail(self, args: str) -> None:
         """DU <callsign> — display full user record."""
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
         call = args.strip().upper()
@@ -1897,7 +2026,7 @@ class CommandEngine:
 
     async def _cmd_sysop_list(self, args: str) -> None:
         """DS — list all sysop-privileged users."""
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
         users = await self._store.list_users(privilege=PRIV_SYSOP)
@@ -1914,7 +2043,7 @@ class CommandEngine:
 
     async def _cmd_user_edit(self, args: str) -> None:
         """EU <callsign> — interactively edit a user record."""
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
         call = args.strip().upper()
@@ -1986,7 +2115,7 @@ class CommandEngine:
 
     async def _cmd_wp_edit(self, args: str) -> None:
         """IE <callsign> — interactively edit a White Pages record."""
-        if self._user.privilege != PRIV_SYSOP:
+        if not self._is_sysop():
             await self._s.send(self._st.get("error.no_permission"))
             return
         call = args.strip().upper()

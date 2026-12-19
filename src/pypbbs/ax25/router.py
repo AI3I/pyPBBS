@@ -31,9 +31,10 @@ from datetime import datetime, timezone
 from typing import Callable, Awaitable, TYPE_CHECKING
 
 from .frame import AX25Address, AX25Frame, FrameType
-from .connection import AX25Connection, ConnState
+from .connection import AX25Connection, ConnState, T1_DEFAULT
 from .stream import AX25Reader, AX25Writer, AX25Meta
 from ..access_policy import CHANNEL_AX25
+from ..activity import ACTIVITY, Activity
 
 if TYPE_CHECKING:
     from ..config import AppConfig
@@ -60,6 +61,7 @@ class AX25Router:
         strings: StringCatalog,
         send_frame_cb: SendFrameCb,
         conference_hub: ConferenceHubManager | None = None,
+        activity: Activity | None = None,
     ) -> None:
         self._cfg      = cfg
         self._store    = store
@@ -75,7 +77,7 @@ class AX25Router:
         # KISS port on which each remote was last heard
         self._conn_port: dict[str, int] = {}
         # Heard-station log: (utc_timestamp, callsign, port)
-        self._heard: deque[tuple[datetime, str, int]] = deque(maxlen=_HEARD_MAX)
+        self._activity = activity if activity is not None else ACTIVITY
 
     # ------------------------------------------------------------------
     # Called by the KISS link for every received AX.25 frame
@@ -83,7 +85,7 @@ class AX25Router:
 
     async def handle_frame(self, frame: AX25Frame, port: int = 0) -> None:
         # Record every heard station (even those not addressed to us)
-        self._heard.append((datetime.now(timezone.utc), str(frame.src).upper(), port))
+        self._activity.note(str(frame.src).upper(), f"RF{port}")
 
         # Only process frames addressed to our node
         if not frame.dest.matches(self._local_addr):
@@ -105,14 +107,25 @@ class AX25Router:
 
         conn = self._connections.get(src_key)
         if conn is None:
+            # Disconnected mode: answer commands with DM, but never responses (UA, DM,
+            # RR res, ...) — answering those is how two stations end up in a loop.
+            if not frame.dest.ch or frame.src.ch or ft in (FrameType.UA, FrameType.DM):
+                LOG.debug("ax25: ignoring %s response from unknown station %s", ft, src_key)
+                return
             LOG.debug("ax25: frame from unknown station %s — sending DM", src_key)
             await self._send_cb(AX25Frame.dm(
                 AX25Address(frame.src.callsign, frame.src.ssid),
                 AX25Address(self._local_addr.callsign, self._local_addr.ssid),
+                final=frame.pf,
             ), port)
             return
 
         await conn.handle_frame(frame)
+
+    def _t1(self) -> float:
+        """T1 for a new link. T1 starts when a frame is handed to the TNC, so allow two
+        full-length frames at 1200 bit/s (8 bits per byte) plus TXDELAY and turnaround."""
+        return max(T1_DEFAULT, self._cfg.kiss.paclen * 8 / 1200 * 2 + 4.0)
 
     async def _handle_sabm(
         self,
@@ -122,9 +135,13 @@ class AX25Router:
     ) -> None:
         existing = self._connections.get(src_key)
 
-        if existing and existing.state == ConnState.CONNECTED:
+        if existing is not None and existing.state == ConnState.CONNECTED:
+            # Duplicate SABM on a live link: the connection re-acknowledges it and keeps
+            # the session (one banner, no lost or doubled data).
             await existing.handle_frame(frame)
             return
+        if existing is not None:
+            existing.abandon()   # stale link from an earlier session: drop it quietly
 
         # Cancel any lingering task from a previous session with this station
         old_task = self._session_tasks.pop(src_key, None)
@@ -145,8 +162,9 @@ class AX25Router:
             local_addr=local,
             remote_addr=remote,
             send_frame_cb=_port_send,
-            t1=self._cfg.kiss.paclen / 1200 * 3 + 1.0,
+            t1=self._t1(),
             paclen=self._cfg.kiss.paclen,
+            maxframe=self._cfg.kiss.maxframe,
         )
         self._connections[src_key] = conn
 
@@ -157,12 +175,26 @@ class AX25Router:
             name=f"ax25-{src_key}",
         )
         self._session_tasks[src_key] = task
-        task.add_done_callback(lambda _: self._cleanup(src_key))
+        task.add_done_callback(lambda t: self._cleanup(src_key, t))
         LOG.info("ax25: new connection from %s port=%d (%d active)",
                  src_key, port, len(self._connections))
 
     async def _run_session(self, conn: AX25Connection, src_key: str) -> None:
         from ..session.session import BBSSession
+
+        # Let the UA go out on its own before anything else is queued: a long UA+banner
+        # transmission outlasts short peer connect timers and provokes repeated SABMs.
+        # The pause runs from the most recent SABM, so duplicate SABMs (peer connect
+        # timer firing before our UA arrived) push the banner back instead of doubling it.
+        delay = self._cfg.kiss.connect_banner_delay
+        loop = asyncio.get_running_loop()
+        while delay > 0:
+            wait = delay - (loop.time() - conn.last_sabm_at)
+            if wait <= 0:
+                break
+            await asyncio.sleep(wait)
+        if conn.state != ConnState.CONNECTED:
+            return
 
         meta   = AX25Meta(src_key)
         reader = AX25Reader(conn, meta)
@@ -202,8 +234,14 @@ class AX25Router:
         finally:
             if conn.state == ConnState.CONNECTED:
                 await conn.disconnect()
+            # Stay registered until the DISC is answered, so the peer's UA reaches this
+            # link (and stops its DISC retries) instead of arriving at an empty router.
+            if conn.state == ConnState.AWAITING_RELEASE:
+                await conn.wait_released(timeout=self._t1() * 5)
 
-    def _cleanup(self, src_key: str) -> None:
+    def _cleanup(self, src_key: str, task: asyncio.Task | None = None) -> None:
+        if task is not None and self._session_tasks.get(src_key) is not task:
+            return   # a replaced (older) session finishing: leave the current one alone
         self._connections.pop(src_key, None)
         self._session_tasks.pop(src_key, None)
         self._conn_port.pop(src_key, None)
@@ -242,8 +280,9 @@ class AX25Router:
             local_addr=self._local_addr,
             remote_addr=remote,
             send_frame_cb=_port_send,
-            t1=self._cfg.kiss.paclen / 1200 * 3 + 1.0,
+            t1=self._t1(),
             paclen=self._cfg.kiss.paclen,
+            maxframe=self._cfg.kiss.maxframe,
         )
         self._connections[key] = conn
         self._conn_port[key] = tx_port
@@ -274,9 +313,9 @@ class AX25Router:
         return list(self._connections.keys())
 
     @property
-    def heard_stations(self) -> list[tuple[datetime, str, int]]:
-        """Recent heard stations as list of (utc_time, callsign, kiss_port).
+    def heard_stations(self) -> list[tuple[datetime, str, str]]:
+        """Heard stations (RF and Telnet) as (last_heard_utc, callsign, via)."""
+        return self._activity.heard_stations()
 
-        Most recent entry last; maximum ``_HEARD_MAX`` entries retained.
-        """
-        return list(self._heard)
+    def heard_count(self, call: str, via: str) -> int:
+        return self._activity.heard_count(call, via)

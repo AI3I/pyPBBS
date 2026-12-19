@@ -78,7 +78,8 @@ async def test_question_mark_help(fake_session):
 
 async def test_double_question_mark_help(fake_session):
     out = await _dispatch(fake_session, "??")
-    assert "sysop" in out.lower()
+    assert "Reading" in out
+    assert "sysop" not in out.lower(), "sysop section is hidden from regular users"
 
 
 async def test_help_detail(fake_session):
@@ -746,3 +747,26 @@ async def test_send_nts_no_args_prompts(fake_session):
     fake_session.push_input("K9DEST", "NTS subject", "Message body", "/EX")
     out = await _dispatch(fake_session, "SN")
     assert len(out) >= 0
+
+
+async def test_heard_list_includes_telnet_logins(fake_session):
+    from pypbbs.activity import ACTIVITY
+    ACTIVITY.note("W3TEL", "Telnet")
+    ACTIVITY.note("W3RF", "RF0")
+    fake_session.heard_provider = ACTIVITY.heard_stations
+    out = await _dispatch(fake_session, "J")
+    assert "W3TEL" in out and "Telnet" in out and "W3RF" in out and "RF0" in out
+
+
+async def test_node_stats_aligned(fake_session):
+    out = await _dispatch(fake_session, "NS")
+    rows = [l for l in out.split("\r\n") if " : " in l]
+    assert len(rows) >= 7
+    assert len({l.index(" : ") for l in rows}) == 1, "colons line up"
+    assert any(l.strip().startswith("Uptime") for l in rows)
+
+
+def test_prompt_shows_new_count_before_prompt_char(strings):
+    p = strings.get("connect.prompt", node_call="AI3I-1", prompt_char=">", suffix=" (1)")
+    assert p.endswith("AI3I-1 (1)> ")
+    assert strings.get("connect.prompt", node_call="AI3I-1", prompt_char="#", suffix="").endswith("AI3I-1# ")

@@ -11,7 +11,9 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Callable
 
-from ..auth import is_valid_call, normalize_call, verify_password
+from .. import registration
+from ..activity import ACTIVITY
+from ..auth import hash_password, is_valid_call, normalize_call, verify_password
 from ..auth_logging import log_auth_failure
 from ..access_policy import CHANNEL_TELNET, CHANNEL_AX25
 
@@ -53,6 +55,7 @@ class BBSSession:
         self._strings         = strings
         self._user: User | None = None
         self._password_authenticated = False
+        self.rf_sysop = False   # granted only by passing the RF SYS challenge
         self._channel         = CHANNEL_AX25 if meta.channel == "ax25" else CHANNEL_TELNET
         self._heard_provider  = heard_provider    # () -> list[(dt, call, port)]
         self._conference_hub  = conference_hub
@@ -70,6 +73,17 @@ class BBSSession:
 
         if not await self._authenticate():
             return
+
+        ACTIVITY.session_started(id(self), self._user.call, self._channel)
+        if self._channel != CHANNEL_AX25:
+            ACTIVITY.note(self._user.call, "Telnet")
+        try:
+            await self._run_logged_in()
+        finally:
+            ACTIVITY.session_ended(id(self))
+
+    async def _run_logged_in(self) -> None:
+        from ..command.engine import CommandEngine
 
         await self._post_login()
         engine = CommandEngine(self)
@@ -98,6 +112,16 @@ class BBSSession:
     @property
     def password_authenticated(self) -> bool:
         return self._password_authenticated
+
+    def grant_sysop_auth(self) -> None:
+        """Mark this session as sysop-authenticated (RF SYS challenge passed)."""
+        self._password_authenticated = True
+        self.rf_sysop = True
+
+    @property
+    def router(self):
+        """The AX.25 router (None when the node has no radio port)."""
+        return self._router
 
     @property
     def cfg(self) -> AppConfig:
@@ -215,6 +239,16 @@ class BBSSession:
         s   = self._strings
         peer = self._meta.peer
 
+        # On RF the AX.25 source address already identifies the station, so log in as
+        # that callsign (base call, SSID stripped) without prompting. This is not a
+        # password login: sysop commands stay locked (password_authenticated is False).
+        if self._channel == CHANNEL_AX25 and cfg.node.ax25_auto_login:
+            call = normalize_call(peer).split("-", 1)[0]
+            if call != "SYSOP" and is_valid_call(call):
+                self._user = await self._store.record_login(call, peer)
+                LOG.info("session: AX.25 login %s (link address %s)", call, peer)
+                return True
+
         for attempt in range(_MAX_AUTH_ATTEMPTS):
             # --- Callsign ---
             await self.send(s.get("auth.enter_call"))
@@ -239,12 +273,22 @@ class BBSSession:
                 password = await self._readline_hidden()
 
                 user = await self._store.get_user(call)
+                ok = bool(user and user.password_hash and verify_password(password, user.password_hash))
+                if not ok and user is not None and await registration.pending(self._store, call):
+                    if await self._register_with_code(call):
+                        self._user = await self._store.record_login(call, peer)
+                        self._password_authenticated = True
+                        LOG.info("session: %s set a password with an RF registration code from %s",
+                                 call, peer)
+                        return True
+                    continue
+
                 if user is None or not user.password_hash:
                     await self.send(s.get("auth.not_registered"))
                     log_auth_failure(call, peer, self._channel, "not_registered")
                     continue
 
-                if not verify_password(password, user.password_hash):
+                if not ok:
                     await self.send(s.get("auth.bad_password"))
                     log_auth_failure(call, peer, self._channel, "bad_password")
                     continue
@@ -261,6 +305,33 @@ class BBSSession:
                 return True
 
         await self.send(s.get("auth.locked_out"))
+        return False
+
+    async def _register_with_code(self, call: str) -> bool:
+        """Redeem an RF registration code, then set a new password. True on success."""
+        peer = self._meta.peer
+        await self.send("\r\n  Registration code (from REG on RF): ")
+        code = (await self._readline()).strip()
+        if not await registration.redeem(self._store, call, code):
+            await self.send("\r\n  Registration code not accepted.\r\n")
+            log_auth_failure(call, peer, self._channel, "bad_registration_code")
+            return False
+        for _ in range(3):
+            await self.send("  New password: ")
+            new_pw = await self._readline_hidden()
+            if len(new_pw) < 6:
+                await self.send("\r\n  Password must be at least 6 characters.\r\n")
+                continue
+            await self.send("  Confirm password: ")
+            if await self._readline_hidden() != new_pw:
+                await self.send("\r\n  Passwords do not match.\r\n")
+                continue
+            user = await self._store.get_user(call)
+            user.password_hash = hash_password(new_pw)
+            await self._store.upsert_user(user)
+            await self.send("\r\n  Password set. You are registered.\r\n")
+            return True
+        await self.send("\r\n  Password not set. Get a new code with REG on RF.\r\n")
         return False
 
     # ------------------------------------------------------------------
@@ -301,7 +372,8 @@ class BBSSession:
 
         while True:
             # Build prompt — sysop gets '#', regular user gets '>'
-            prompt_char = "#" if self._user.privilege == "sysop" else ">"
+            prompt_char = "#" if (self.rf_sysop or (self._user.privilege == "sysop" and
+                                 (self._channel != CHANNEL_AX25 or self._password_authenticated))) else ">"
             if self._user.expert_mode:
                 prompt = s.get("connect.prompt_expert",
                                node_call=cfg.node.node_call,
@@ -310,7 +382,7 @@ class BBSSession:
                 new = await self._store.count_messages(
                     to_call=self._user.call, status="N"
                 )
-                suffix = f"({new})" if new else ""
+                suffix = f" ({new})" if new else ""   # e.g. "AI3I-1 (1)>"
                 prompt = s.get("connect.prompt",
                                node_call=cfg.node.node_call,
                                prompt_char=prompt_char,

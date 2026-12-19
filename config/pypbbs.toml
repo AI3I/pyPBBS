@@ -15,12 +15,21 @@ welcome_body  = ""
 login_tip     = "Type H for help, B to disconnect."
 show_status_after_login = true
 require_password        = true
+ax25_auto_login         = true   # RF: log in as the AX.25 source callsign, no callsign/password prompt
+# RF sysop: SYS sends random character positions of that sysop's passphrase; answer with those
+# characters. Passphrases are per callsign (see [node.rf_sysop_passphrases]) and separate from
+# Telnet passwords. The user must also have sysop privilege.
+rf_sysop_challenge_len  = 6
 support_contact         = ""
 website_url             = ""
 # This node's position in the forwarding hierarchy, most-general first.
 # Used to decide which bulletins to accept and forward.
 # Example: ["WW", "NA", "US", "US-PA"]
 hierarchy = ["WW"]
+
+
+[node.rf_sysop_passphrases]
+# N0CALL = "a long phrase only that sysop knows"   # keep this file private (0640)
 
 [telnet]
 host               = "0.0.0.0"
@@ -57,6 +66,8 @@ transport = "disabled"   # "disabled", "kiss_serial", "kiss_tcp", or "afsk"
 device = ""
 baud   = 9600
 paclen = 236      # maximum AX.25 packet payload bytes
+maxframe = 4      # frames in flight before waiting for an ack (1-7; keep low on slow half-duplex radios)
+connect_banner_delay = 3.0   # quiet seconds after the last SABM before the banner (UA goes out alone)
 
 # KISS over TCP (Dire Wolf, soundmodem, etc.) — leave tcp_host empty to disable
 tcp_host = ""

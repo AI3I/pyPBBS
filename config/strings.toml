@@ -11,7 +11,7 @@
 banner    = "\r\n{branding} [{node_call}] de {node_call}\r\n"
 motd      = "\r\n{motd}\r\n"
 login_tip = "\r\n{login_tip}\r\n"
-prompt        = "\r\n{node_call}{prompt_char}{suffix} "
+prompt        = "\r\n{node_call}{suffix}{prompt_char} "
 prompt_expert = "{prompt_char} "
 goodbye   = "\r\nBye de {node_call}\r\n"
 session_info = "Welcome, {call}. You have {new_mail} new message(s).\r\n"
@@ -26,7 +26,7 @@ enter_call     = "\r\nCallsign: "
 enter_password = "Password: "
 bad_call       = "\r\n? Invalid callsign.\r\n"
 bad_password   = "\r\n? Incorrect password.\r\n"
-not_registered = "\r\n? Callsign not registered. Contact the System Operator (SYSOP).\r\n"
+not_registered = "\r\n? Callsign not registered. Connect on RF and type REG for a registration code, or contact the System Operator (SYSOP).\r\n"
 locked_out     = "\r\n? Access denied.\r\n"
 
 # ---------------------------------------------------------------------------
@@ -57,10 +57,11 @@ short = """\r
           W      Who is connected             V      Software version\r
           J      Heard stations (RF)          BB     Neighbor nodes\r
           DT     Current UTC time             NS     Node statistics\r
-          ME     My profile (WHOAMI)\r
+          ME     My profile (WHOAMI)          REG    Telnet registration code (RF)\r
  Other    C      Conference chat              T      Page system operator\r
           Y/YL   YAPP file list               B      Bye/disconnect\r
- SYSOP    SH/SR  Hold / release message       ED/EM  Edit subject / body\r
+ SYSOP    SYS    RF sysop challenge\r
+          SH/SR  Hold / release message       ED/EM  Edit subject / body\r
           MV     Reassign recipient           $      Message status / path\r
           KK     Bulk kill by type            K>/K<  Kill by from / to call\r
           K@     Kill messages at BBS         U/DU   List / view user\r

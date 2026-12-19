@@ -371,3 +371,253 @@ async def test_rej_triggers_retransmit():
 
     after = len([f for f in sent if f.frame_type == FrameType.I])
     assert after > before  # retransmit happened
+
+
+# --- P/F bit and T1 regressions (found on air with HTCommander, 2026-12-18) ---
+
+def test_sabm_and_disc_carry_poll_bit():
+    assert AX25Frame.sabm(AX25Address("W3BBS"), AX25Address("AI3I")).control == 0x3F
+    assert AX25Frame.disc(AX25Address("W3BBS"), AX25Address("AI3I")).control == 0x53
+
+
+def test_ua_dm_final_bit():
+    assert AX25Frame.ua(AX25Address("A"), AX25Address("B")).control == 0x73
+    assert AX25Frame.ua(AX25Address("A"), AX25Address("B"), final=False).control == 0x63
+    assert AX25Frame.dm(AX25Address("A"), AX25Address("B")).control == 0x1F
+    assert AX25Frame.dm(AX25Address("A"), AX25Address("B"), final=False).control == 0x0F
+
+
+async def test_ua_echoes_poll_of_sabm():
+    conn, sent = _make_connection()
+    await conn.handle_frame(AX25Frame.sabm(AX25Address("W3BBS"), AX25Address("AI3I")))
+    ua = [f for f in sent if f.frame_type == FrameType.UA]
+    assert ua and ua[0].pf, "UA answering SABM with P=1 must have F=1"
+
+
+async def test_idle_link_t1_does_not_poll():
+    sent = []
+
+    async def _send(frame):
+        sent.append(frame)
+
+    conn = AX25Connection(AX25Address.parse("W3BBS"), AX25Address.parse("AI3I"), _send, t1=0.05)
+    await conn.handle_frame(AX25Frame.sabm(AX25Address("W3BBS"), AX25Address("AI3I")))
+    conn._start_t1()            # T1 running with nothing outstanding
+    await asyncio.sleep(0.3)    # several T1 periods
+    assert not [f for f in sent if f.frame_type == FrameType.RR]
+    conn._stop_t1(); conn._stop_t3()
+
+
+async def test_duplicate_sabm_keeps_data_and_resends_once_from_zero():
+    sent = []
+
+    async def _send(frame):
+        sent.append(frame)
+
+    conn = AX25Connection(AX25Address.parse("W3BBS"), AX25Address.parse("AI3I"), _send, t1=0.1)
+    conn._t1_duration = lambda: 0.1
+    await conn.handle_frame(AX25Frame.sabm(AX25Address("W3BBS"), AX25Address("AI3I")))
+    await conn.write(b"hello\r")
+    await asyncio.sleep(0)
+    sent.clear()
+    await conn.handle_frame(AX25Frame.sabm(AX25Address("W3BBS"), AX25Address("AI3I")))
+    kinds = [(f.frame_type, getattr(f, "ns", None) if f.frame_type == FrameType.I else None) for f in sent]
+    assert kinds[0][0] == FrameType.UA and sent[0].pf
+    iframes = [f for f in sent if f.frame_type == FrameType.I]
+    assert len(iframes) == 1 and iframes[0].ns == 0 and iframes[0].info == b"hello\r"
+    conn._stop_t1(); conn._stop_t3()
+
+
+async def test_rr_poll_gets_rr_response_with_final():
+    conn, sent = _make_connection()
+    await conn.handle_frame(AX25Frame.sabm(AX25Address("W3BBS"), AX25Address("AI3I")))
+    sent.clear()
+    await conn.handle_frame(AX25Frame.rr(AX25Address("W3BBS"), AX25Address("AI3I"), 0, pf=True, command=True))
+    rr = [f for f in sent if f.frame_type == FrameType.RR]
+    assert rr and rr[0].pf and not rr[0].dest.ch, "poll must get an RR response with F=1"
+    conn._stop_t1(); conn._stop_t3()
+
+
+async def test_rr_response_without_poll_gets_no_reply():
+    conn, sent = _make_connection()
+    await conn.handle_frame(AX25Frame.sabm(AX25Address("W3BBS"), AX25Address("AI3I")))
+    sent.clear()
+    await conn.handle_frame(AX25Frame.rr(AX25Address("W3BBS"), AX25Address("AI3I"), 0))
+    assert not sent
+    conn._stop_t1(); conn._stop_t3()
+
+
+async def test_poll_after_rej_reports_expected_sequence():
+    conn, sent = _make_connection()
+    await conn.handle_frame(AX25Frame.sabm(AX25Address("W3BBS"), AX25Address("AI3I")))
+    # peer's frame 0 was lost; frame 1 arrives out of order
+    await conn.handle_frame(AX25Frame.iframe(AX25Address("W3BBS"), AX25Address("AI3I"), ns=1, nr=0, info=b"??\r"))
+    assert any(f.frame_type == FrameType.REJ and f.nr == 0 for f in sent)
+    sent.clear()
+    await conn.handle_frame(AX25Frame.rr(AX25Address("W3BBS"), AX25Address("AI3I"), 0, pf=True, command=True))
+    rr = [f for f in sent if f.frame_type == FrameType.RR]
+    assert rr and rr[0].pf and rr[0].nr == 0
+    conn._stop_t1(); conn._stop_t3()
+
+
+async def test_poll_on_dead_link_gets_dm_final():
+    conn, sent = _make_connection()
+    await conn.handle_frame(AX25Frame.rr(AX25Address("W3BBS"), AX25Address("AI3I"), 0, pf=True, command=True))
+    dm = [f for f in sent if f.frame_type == FrameType.DM]
+    assert dm and dm[0].pf
+
+
+async def test_duplicate_sabm_after_banner_keeps_session(cfg, store, strings):
+    sent = []
+
+    async def send(frame, port):
+        sent.append(frame)
+
+    object.__setattr__(cfg.kiss, "connect_banner_delay", 0.0)
+    router = AX25Router(cfg, store, strings, send)
+    sabm = lambda: AX25Frame.sabm(AX25Address(cfg.node.node_call.split("-")[0], 1), AX25Address("AI3I"))
+    await router.handle_frame(sabm(), 0)
+    await asyncio.sleep(0.2)
+    task = router._session_tasks["AI3I"]
+    await router.handle_frame(sabm(), 0)
+    await asyncio.sleep(0.2)
+    assert router._session_tasks["AI3I"] is task, "duplicate SABM must keep the session"
+    assert not task.done()
+    assert not any(f.frame_type == FrameType.DISC for f in sent)
+    for t in list(router._session_tasks.values()):
+        t.cancel()
+
+
+async def _connected(t1=0.05, maxframe=4):
+    sent = []
+
+    async def _send(frame):
+        sent.append(frame)
+
+    conn = AX25Connection(AX25Address.parse("W3BBS"), AX25Address.parse("AI3I"), _send,
+                          t1=t1, maxframe=maxframe)
+    conn._t1_duration = lambda: t1          # ignore airtime padding in unit tests
+    await conn.handle_frame(AX25Frame.sabm(AX25Address("W3BBS"), AX25Address("AI3I")))
+    sent.clear()
+    return conn, sent
+
+
+async def test_window_is_capped_by_maxframe():
+    conn, sent = await _connected(t1=5)
+    for i in range(7):
+        await conn.write(f"line {i}\r".encode())
+    await asyncio.sleep(0.05)
+    assert len([f for f in sent if f.frame_type == FrameType.I]) == 4
+    conn._stop_t1(); conn._stop_t3()
+
+
+async def test_t1_expiry_resends_oldest_frame_with_poll_bit():
+    conn, sent = await _connected(t1=0.05)
+    for i in range(3):
+        await conn.write(f"line {i}\r".encode())
+    await asyncio.sleep(0.01)
+    sent.clear()
+    await asyncio.sleep(0.07)               # one T1 expiry, no ack received
+    conn._stop_t1()
+    resent = [f for f in sent if f.frame_type == FrameType.I]
+    assert len(resent) == 1, "must resend only the oldest frame, not the window"
+    assert resent[0].ns == 0 and resent[0].pf, "oldest I frame, with P=1"
+    conn._stop_t1(); conn._stop_t3()
+
+
+async def test_poll_answer_retransmits_only_missing_frames():
+    conn, sent = await _connected(t1=0.05)
+    for i in range(3):
+        await conn.write(f"line {i}\r".encode())
+    await asyncio.sleep(0.08)               # T1 fires -> RR poll
+    sent.clear()
+    conn._stop_t1()
+    # peer answers: it has frame 0, wants 1 onward
+    await conn.handle_frame(AX25Frame.rr(AX25Address("W3BBS"), AX25Address("AI3I"), 1, pf=True, command=False))
+    resent = [f.ns for f in sent if f.frame_type == FrameType.I]
+    assert resent == [1, 2]
+    conn._stop_t1(); conn._stop_t3()
+
+
+async def test_t1_duration_includes_outstanding_airtime():
+    sent = []
+
+    async def _send(frame):
+        sent.append(frame)
+
+    conn = AX25Connection(AX25Address.parse("W3BBS"), AX25Address.parse("AI3I"), _send, t1=10)
+    await conn.handle_frame(AX25Frame.sabm(AX25Address("W3BBS"), AX25Address("AI3I")))
+    await conn.write(b"x" * 236 * 4)
+    await asyncio.sleep(0.01)
+    assert conn._t1_duration() > 10 + 4 * 236 * 8 / 1200 * 0.9
+    conn._stop_t1(); conn._stop_t3()
+
+
+
+async def test_ua_goes_out_alone_and_repeated_sabm_gives_one_banner(cfg, store, strings):
+    sent = []
+
+    async def send(frame, port):
+        sent.append(frame)
+
+    object.__setattr__(cfg.kiss, "connect_banner_delay", 0.3)
+    router = AX25Router(cfg, store, strings, send)
+    sabm = lambda: AX25Frame.sabm(AX25Address(cfg.node.node_call.split("-")[0], 1), AX25Address("AI3I"))
+    await router.handle_frame(sabm(), 0)
+    await asyncio.sleep(0.1)
+    assert [f.frame_type for f in sent] == [FrameType.UA], "UA must go out alone first"
+    await router.handle_frame(sabm(), 0)          # peer's connect timer fired: SABM again
+    await asyncio.sleep(0.1)
+    assert [f.frame_type for f in sent] == [FrameType.UA, FrameType.UA]
+    await asyncio.sleep(0.15)                      # 0.25 s since first SABM, 0.15 s since second
+    assert [f.frame_type for f in sent] == [FrameType.UA, FrameType.UA], "banner waits for the LAST SABM"
+    await asyncio.sleep(0.4)                       # quiet period after the last SABM elapses
+    banners = [f for f in sent if f.frame_type == FrameType.I and b"Welcome to" in (f.info or b"")]
+    assert len(banners) == 1, "exactly one banner after repeated SABMs"
+    for t in list(router._session_tasks.values()):
+        t.cancel()
+
+
+async def test_heard_list_one_entry_per_station(cfg, store, strings):
+    async def send(frame, port):
+        pass
+
+    from pypbbs.activity import Activity
+    router = AX25Router(cfg, store, strings, send, activity=Activity())
+    ui = lambda call: AX25Frame.ui(AX25Address("ID"), AX25Address(call), b"x")
+    for _ in range(30):
+        await router.handle_frame(ui("AI3I"), 0)
+    await router.handle_frame(ui("W3XYZ"), 0)
+    await router.handle_frame(ui("AI3I"), 0)
+    heard = router.heard_stations
+    assert [c for _, c, _ in heard] == ["W3XYZ", "AI3I"], "deduped, most recent last"
+    assert router.heard_count("AI3I", "RF0") == 31
+
+
+async def test_bye_disconnect_ends_cleanly_without_loop(cfg, store, strings):
+    sent = []
+
+    async def send(frame, port):
+        sent.append(frame)
+
+    object.__setattr__(cfg.kiss, "connect_banner_delay", 0.0)
+    router = AX25Router(cfg, store, strings, send)
+    node = lambda: AX25Address(cfg.node.node_call.split("-")[0], 1)
+    await router.handle_frame(AX25Frame.sabm(node(), AX25Address("AI3I")), 0)
+    await asyncio.sleep(0.3)
+    await router.handle_frame(AX25Frame.iframe(node(), AX25Address("AI3I"), ns=0, nr=0, info=b"B\r"), 0)
+    for _ in range(40):
+        await asyncio.sleep(0.05)
+        if any(f.frame_type == FrameType.DISC for f in sent):
+            break
+    assert any(f.frame_type == FrameType.DISC for f in sent)
+    assert "AI3I" in router._connections, "link stays registered until DISC is answered"
+    sent.clear()
+    await router.handle_frame(AX25Frame.ua(node(), AX25Address("AI3I"), final=True), 0)
+    await asyncio.sleep(0.2)
+    assert not any(f.frame_type in (FrameType.DM, FrameType.DISC) for f in sent)
+    assert "AI3I" not in router._connections
+    # a late duplicate UA from the peer is ignored, not answered with DM
+    await router.handle_frame(AX25Frame.ua(node(), AX25Address("AI3I"), final=True), 0)
+    await asyncio.sleep(0.05)
+    assert not any(f.frame_type == FrameType.DM for f in sent)

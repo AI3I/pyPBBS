@@ -312,7 +312,9 @@ backup_config_if_present() {
     base="$(basename "$file")"
     install -o "$PYPBBS_USER" -g "$PYPBBS_GROUP" -m 0640 "$file" "$dest_dir/$base"
   done
-  [ -d "$dest_dir" ] && log "config backup created at $dest_dir"
+  if [ -d "$dest_dir" ]; then
+    log "config backup created at $dest_dir"
+  fi
 }
 
 install_optional_config_if_missing() {

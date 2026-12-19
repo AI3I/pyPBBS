@@ -50,6 +50,7 @@ async def _serve_core(config_path: str) -> None:
     from .store.store import BBSStore
     from .strings import StringCatalog
     from .transport.telnet import TelnetServer
+    from .activity import ACTIVITY
     from .transport.kiss_tcp import KissTcpLink
     from .transport.kiss_serial import KissSerialLink
     from .transport.afsk import AfskBell202Link
@@ -72,6 +73,7 @@ async def _serve_core(config_path: str) -> None:
             reader, writer, meta, cfg, store, strings,
             conference_hub=conf_hub,
             router=router,
+            heard_provider=ACTIVITY.heard_stations,   # RF and Telnet stations
         )
         await session.run()
 
@@ -555,6 +557,7 @@ async def _serve(config_path: str) -> None:
     from .store.store import BBSStore
     from .strings import StringCatalog
     from .transport.telnet import TelnetServer
+    from .activity import ACTIVITY
     from .transport.kiss_tcp import KissTcpLink
     from .transport.kiss_serial import KissSerialLink
     from .transport.afsk import AfskBell202Link
@@ -604,6 +607,7 @@ async def _serve(config_path: str) -> None:
             reader, writer, meta, cfg, store, strings,
             conference_hub=conf_hub,
             router=router,
+            heard_provider=ACTIVITY.heard_stations,   # RF and Telnet stations
         )
         await session.run()
 

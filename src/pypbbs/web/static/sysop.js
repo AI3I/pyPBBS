@@ -730,48 +730,98 @@ async function setService(feature, action) {
 // ---------------------------------------------------------------------------
 // Configuration
 // ---------------------------------------------------------------------------
+const _CFG_SECTIONS = [
+  ["Station", "node", [
+    ["node_call",     "Node callsign",          "text"],
+    ["node_alias",    "Node alias",             "text"],
+    ["owner_name",    "Sysop name",             "text"],
+    ["qth",           "QTH (location)",         "text"],
+    ["node_locator",  "Grid locator",           "text"],
+    ["support_contact","Support contact",       "text"],
+    ["website_url",   "Website",                "text"],
+  ]],
+  ["Greeting", "node", [
+    ["branding_name", "Branding name",          "text"],
+    ["welcome_title", "Welcome title",          "text"],
+    ["welcome_body",  "Welcome text",           "textarea"],
+    ["motd",          "Message of the day",     "textarea"],
+    ["login_tip",     "Login tip",              "text"],
+  ]],
+  ["RF access", "node", [
+    ["ax25_auto_login",        "RF users log in by callsign (no password prompt)", "checkbox"],
+    ["rf_sysop_challenge_len", "SYS challenge length (characters asked)",          "number"],
+  ]],
+  ["Radio (KISS)", "radio", [
+    ["transport",     "Transport",              "select", ["disabled", "kiss_tcp", "kiss_serial", "afsk"]],
+    ["tcp_host",      "KISS TCP host",          "text"],
+    ["tcp_port",      "KISS TCP port",          "number"],
+    ["device",        "Serial device",          "text"],
+    ["baud",          "Serial baud",            "number"],
+    ["paclen",        "PACLEN (bytes per frame)", "number"],
+    ["maxframe",      "MAXFRAME (frames per window, 1-7)", "number"],
+    ["connect_banner_delay", "Seconds before welcome on RF connect", "number"],
+  ]],
+  ["Beacon", "beacon", [
+    ["enabled",          "Send beacon",         "checkbox"],
+    ["text",             "Beacon text ({node_call}, {version})", "text"],
+    ["interval_seconds", "Interval (seconds)",  "number"],
+    ["path",             "Digipeater path (e.g. WIDE1-1)", "text"],
+  ]],
+];
+
+function _cfgField(group, [key, label, type, options]) {
+  const id = `cfg-${group}-${key}`;
+  const val = _cfg[group][key];
+  if (type === "checkbox") {
+    return `<div class="form-row"><label><input type="checkbox" id="${id}" ${val ? "checked" : ""}> ${label}</label></div>`;
+  }
+  if (type === "textarea") {
+    return `<div class="form-row"><label for="${id}">${label}</label><textarea id="${id}" rows="3">${escHtml(val ?? "")}</textarea></div>`;
+  }
+  if (type === "select") {
+    const opts = options.map(o => `<option ${o === val ? "selected" : ""}>${o}</option>`).join("");
+    return `<div class="form-row"><label for="${id}">${label}</label><select id="${id}">${opts}</select></div>`;
+  }
+  const step = key === "connect_banner_delay" ? ' step="0.5"' : "";
+  return `<div class="form-row"><label for="${id}">${label}</label><input type="${type}"${step} id="${id}" value="${escHtml(String(val ?? ""))}"></div>`;
+}
+
 async function loadConfig() {
   if (!SESSION) return;
   try {
     _cfg = await apiFetch("/api/config");
-    const _FIELDS = [
-      ["node_call",    "Node Callsign",    "text",     true],
-      ["node_alias",   "Node Alias",       "text",     true],
-      ["owner_name",   "Owner Name",       "text",     false],
-      ["qth",          "QTH",              "text",     false],
-      ["node_locator", "Locator (QRA)",    "text",     false],
-      ["branding_name","Branding Name",    "text",     false],
-      ["motd",         "MOTD",             "textarea", false],
-      ["welcome_title","Welcome Title",    "text",     false],
-      ["welcome_body", "Welcome Body",     "textarea", false],
-      ["login_tip",    "Login Tip",        "text",     false],
-    ];
     const form = document.getElementById("config-form");
-    form.innerHTML = _FIELDS.map(([key, label, type, ro]) => {
-      const val = escHtml(_cfg[key] || "");
-      if (type === "textarea") {
-        return `<div class="form-row"><label>${label}</label>
-          <textarea id="cfg-${key}" rows="3">${val}</textarea></div>`;
-      }
-      return `<div class="form-row"><label>${label}</label>
-        <input type="text" id="cfg-${key}" value="${val}" ${ro?"readonly style='opacity:.6'":""}></div>`;
-    }).join("");
+    let html = _CFG_SECTIONS.map(([title, group, fields]) =>
+      `<h3 style="margin:1rem 0 .5rem">${title}</h3>` + fields.map(f => _cfgField(group, f)).join("")
+    ).join("");
+    document.getElementById("cfg-pp-calls").textContent =
+      _cfg.rf_sysop_calls.length ? _cfg.rf_sysop_calls.join(", ") : "none";
+    document.getElementById("cfg-pp-call").value = "";
+    document.getElementById("cfg-pp-phrase").value = "";
+    form.innerHTML = html;
   } catch (e) { toast(e.message, "error"); }
 }
 
 async function saveConfig() {
-  const _EDITABLE = [
-    "owner_name","qth","node_locator","branding_name",
-    "motd","welcome_title","welcome_body","login_tip",
-  ];
   const body = {};
-  for (const k of _EDITABLE) {
-    const el = document.getElementById("cfg-" + k);
-    if (el) body[k] = el.value;
+  for (const [, group, fields] of _CFG_SECTIONS) {
+    body[group] = body[group] || {};
+    for (const [key, , type] of fields) {
+      const el = document.getElementById(`cfg-${group}-${key}`);
+      if (!el) continue;
+      body[group][key] = type === "checkbox" ? el.checked
+                       : type === "number" ? Number(el.value) : el.value;
+    }
   }
+  const ppCall = document.getElementById("cfg-pp-call").value.trim().toUpperCase();
+  if (ppCall) {
+    body.rf_sysop_passphrases = { [ppCall]: document.getElementById("cfg-pp-phrase").value };
+  }
+  if (!confirm("Save settings and restart the BBS core? Connected users will be disconnected.")) return;
   try {
     await apiFetch("/api/config", { method: "POST", body: JSON.stringify(body) });
     toast("Configuration saved; core restarting.", "success");
+    setTimeout(loadConfig, 3000);
   } catch (e) { toast(e.message, "error"); }
 }
 

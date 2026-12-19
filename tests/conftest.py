@@ -105,6 +105,10 @@ class FakeSession:
     async def drain(self) -> None:
         pass
 
+    def grant_sysop_auth(self) -> None:
+        self.password_authenticated = True
+        self.rf_sysop = True
+
 
 @pytest.fixture
 async def user_record(store: BBSStore) -> User:

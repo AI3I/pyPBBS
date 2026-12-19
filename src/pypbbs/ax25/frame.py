@@ -24,10 +24,10 @@ PID_ARP    = 0xCD
 # Control byte constants (U frames, P/F bit set to 0 unless noted)
 # ---------------------------------------------------------------------------
 _CTRL_UI    = 0x03   # Unnumbered Information        (P/F=0)
-_CTRL_SABM  = 0x2F   # Set Asynchronous Balanced Mode (P=1)
-_CTRL_DISC  = 0x43   # Disconnect                     (P=1)
-_CTRL_UA    = 0x63   # Unnumbered Acknowledgment      (F=1)
-_CTRL_DM    = 0x0F   # Disconnected Mode              (F=1)
+_CTRL_SABM  = 0x2F   # Set Asynchronous Balanced Mode (P/F clear; P=1 is 0x3F)
+_CTRL_DISC  = 0x43   # Disconnect                     (P/F clear; P=1 is 0x53)
+_CTRL_UA    = 0x63   # Unnumbered Acknowledgment      (P/F clear; F=1 is 0x73)
+_CTRL_DM    = 0x0F   # Disconnected Mode              (P/F clear; F=1 is 0x1F)
 _CTRL_FRMR  = 0x87   # Frame Reject
 
 # S-frame type selector (bits 3-2 of control byte, after stripping NR and P/F)
@@ -266,14 +266,14 @@ class AX25Frame:
         """Set Asynchronous Balanced Mode (connect request)."""
         dest.ch = True   # command frame
         src.ch  = False
-        return cls(dest=dest, src=src, control=_CTRL_SABM)
+        return cls(dest=dest, src=src, control=_CTRL_SABM | _PF_BIT)
 
     @classmethod
     def ua(cls, dest: AX25Address, src: AX25Address, final: bool = True) -> AX25Frame:
         """Unnumbered Acknowledgment."""
         dest.ch = False  # response frame
         src.ch  = True
-        ctrl = _CTRL_UA if final else (_CTRL_UA & ~_PF_BIT)
+        ctrl = (_CTRL_UA | _PF_BIT) if final else _CTRL_UA
         return cls(dest=dest, src=src, control=ctrl)
 
     @classmethod
@@ -281,14 +281,14 @@ class AX25Frame:
         """Disconnect."""
         dest.ch = True
         src.ch  = False
-        return cls(dest=dest, src=src, control=_CTRL_DISC)
+        return cls(dest=dest, src=src, control=_CTRL_DISC | _PF_BIT)
 
     @classmethod
     def dm(cls, dest: AX25Address, src: AX25Address, final: bool = True) -> AX25Frame:
         """Disconnected Mode."""
         dest.ch = False
         src.ch  = True
-        ctrl = _CTRL_DM if final else (_CTRL_DM & ~_PF_BIT)
+        ctrl = (_CTRL_DM | _PF_BIT) if final else _CTRL_DM
         return cls(dest=dest, src=src, control=ctrl)
 
     @classmethod

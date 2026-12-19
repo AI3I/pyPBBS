@@ -996,19 +996,30 @@ class WebApp:
         if sess is None or not sess.is_sysop:
             return HTTPResponse.forbidden()
         current = self._latest_config()
-        cfg = current.node
+        n, k, b = current.node, current.kiss, current.beacon
         return HTTPResponse.json({
-            "node_call":    cfg.node_call,
-            "node_alias":   cfg.node_alias,
-            "owner_name":   cfg.owner_name,
-            "qth":          cfg.qth,
-            "node_locator": cfg.node_locator,
-            "motd":         cfg.motd,
-            "branding_name":cfg.branding_name,
-            "welcome_title":cfg.welcome_title,
-            "welcome_body": cfg.welcome_body,
-            "login_tip":    cfg.login_tip,
-            "require_password": current.node.require_password,
+            "node": {
+                "node_call": n.node_call, "node_alias": n.node_alias,
+                "owner_name": n.owner_name, "qth": n.qth, "node_locator": n.node_locator,
+                "branding_name": n.branding_name, "support_contact": n.support_contact,
+                "website_url": n.website_url, "motd": n.motd,
+                "welcome_title": n.welcome_title, "welcome_body": n.welcome_body,
+                "login_tip": n.login_tip,
+                "ax25_auto_login": n.ax25_auto_login,
+                "rf_sysop_challenge_len": n.rf_sysop_challenge_len,
+                "require_password": n.require_password,
+            },
+            # Passphrases are never sent back: only which callsigns have one.
+            "rf_sysop_calls": sorted(n.rf_sysop_passphrases),
+            "radio": {
+                "transport": k.transport, "tcp_host": k.tcp_host, "tcp_port": k.tcp_port,
+                "device": k.device, "baud": k.baud, "paclen": k.paclen,
+                "maxframe": k.maxframe, "connect_banner_delay": k.connect_banner_delay,
+            },
+            "beacon": {
+                "enabled": b.enabled, "text": b.text,
+                "interval_seconds": b.interval_seconds, "path": b.path,
+            },
         })
 
     async def _set_config(self, req: HTTPRequest, sess) -> HTTPResponse:
@@ -1016,22 +1027,108 @@ class WebApp:
             return HTTPResponse.forbidden()
         try:
             body = json.loads(req.body)
-        except json.JSONDecodeError:
+            if not isinstance(body, dict):
+                raise ValueError
+        except (json.JSONDecodeError, ValueError):
             return HTTPResponse.bad_request()
-        # Only allow updating safe presentation fields
-        _ALLOWED = {
-            "motd", "welcome_title", "welcome_body", "login_tip",
-            "owner_name", "qth", "node_locator", "branding_name",
-        }
+        try:
+            changes = _validate_config_body(body)
+        except ValueError as exc:
+            return HTTPResponse.bad_request(str(exc))
+
         def edit(cfg):
-            for k, v in body.items():
-                if k in _ALLOWED:
-                    object.__setattr__(cfg.node, k, str(v))
+            for section, field_name, value in changes["fields"]:
+                object.__setattr__(getattr(cfg, section), field_name, value)
+            phrases = dict(cfg.node.rf_sysop_passphrases)
+            for call, phrase in changes["passphrases"].items():
+                if phrase:
+                    phrases[call] = phrase
+                else:
+                    phrases.pop(call, None)
+            object.__setattr__(cfg.node, "rf_sysop_passphrases", phrases)
+
         await self._change_config(edit)
         from .. import sysop_control
         asyncio.create_task(sysop_control.restart_core_later())
-        LOG.info("web: %s updated node presentation", sess.call)
+        LOG.info("web: %s updated node settings (%s)", sess.call,
+                 ", ".join(sorted({f"{s}.{f}" for s, f, _ in changes["fields"]}
+                                  | {f"rf_sysop[{c}]" for c in changes["passphrases"]})) or "no changes")
         return HTTPResponse.json({"ok": True})
+
+
+_TEXT_FIELDS = {
+    "node": ("owner_name", "qth", "node_locator", "branding_name", "support_contact",
+             "website_url", "motd", "welcome_title", "welcome_body", "login_tip"),
+    "beacon": ("text", "path"),
+    "kiss": ("tcp_host", "device"),
+}
+_INT_FIELDS = {   # section -> field -> (min, max)
+    "node": {"rf_sysop_challenge_len": (3, 12)},
+    "kiss": {"tcp_port": (1, 65535), "baud": (1200, 115200), "paclen": (32, 256),
+             "maxframe": (1, 7)},
+    "beacon": {"interval_seconds": (60, 86400)},
+}
+_TRANSPORTS = ("disabled", "kiss_tcp", "kiss_serial", "afsk")
+
+
+def _validate_config_body(body: dict) -> dict:
+    """Turn a console POST into (section, field, value) changes; ValueError on bad input."""
+    from ..auth import is_valid_call
+    fields: list[tuple[str, str, object]] = []
+    node = body.get("node") or {}
+    radio = body.get("radio") or {}
+    beacon = body.get("beacon") or {}
+    sources = {"node": node, "kiss": radio, "beacon": beacon}
+
+    for section, names in _TEXT_FIELDS.items():
+        for name in names:
+            if name in sources[section]:
+                fields.append((section, name, str(sources[section][name])[:2000]))
+    for section, limits in _INT_FIELDS.items():
+        for name, (lo, hi) in limits.items():
+            if name in sources[section]:
+                try:
+                    value = int(sources[section][name])
+                except (TypeError, ValueError):
+                    raise ValueError(f"{name} must be a whole number")
+                if not lo <= value <= hi:
+                    raise ValueError(f"{name} must be between {lo} and {hi}")
+                fields.append((section, name, value))
+    for name in ("node_call", "node_alias"):
+        if name in node:
+            value = str(node[name]).strip().upper()
+            if name == "node_call" and not is_valid_call(value.split("-")[0]):
+                raise ValueError("Node callsign is not a valid callsign")
+            if not value or len(value) > 9:
+                raise ValueError(f"{name} must be 1-9 characters")
+            fields.append(("node", name, value))
+    if "ax25_auto_login" in node:
+        fields.append(("node", "ax25_auto_login", bool(node["ax25_auto_login"])))
+    if "transport" in radio:
+        if radio["transport"] not in _TRANSPORTS:
+            raise ValueError("Unknown radio transport")
+        fields.append(("kiss", "transport", radio["transport"]))
+    if "connect_banner_delay" in radio:
+        try:
+            delay = float(radio["connect_banner_delay"])
+        except (TypeError, ValueError):
+            raise ValueError("connect_banner_delay must be a number")
+        if not 0 <= delay <= 15:
+            raise ValueError("connect_banner_delay must be between 0 and 15 seconds")
+        fields.append(("kiss", "connect_banner_delay", delay))
+    if "enabled" in beacon:
+        fields.append(("beacon", "enabled", bool(beacon["enabled"])))
+
+    passphrases: dict[str, str] = {}
+    for call, phrase in (body.get("rf_sysop_passphrases") or {}).items():
+        call = str(call).strip().upper()
+        if not is_valid_call(call):
+            raise ValueError(f"{call or '(blank)'} is not a valid callsign")
+        phrase = str(phrase or "")
+        if phrase and len([c for c in phrase if not c.isspace()]) < 18:
+            raise ValueError("RF sysop passphrases need at least 18 non-space characters")
+        passphrases[call] = phrase
+    return {"fields": fields, "passphrases": passphrases}
 
 
 # ---------------------------------------------------------------------------
