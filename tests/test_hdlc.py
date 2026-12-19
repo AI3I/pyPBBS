@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from pybulletin.ax25.frame import AX25Address, AX25Frame
-from pybulletin.ax25.hdlc import (
+from pypbbs.ax25.frame import AX25Address, AX25Frame
+from pypbbs.ax25.hdlc import (
     FLAG,
     append_fcs,
     bit_stuff,
@@ -14,8 +14,8 @@ from pybulletin.ax25.hdlc import (
     nrzi_encode,
     verify_fcs,
 )
-from pybulletin.config import _build_afsk
-from pybulletin.transport.afsk import (
+from pypbbs.config import _build_afsk
+from pypbbs.transport.afsk import (
     Bell202Demodulator,
     Bell202Modulator,
     _parse_ptt_selector,
@@ -194,7 +194,7 @@ def test_build_afsk_config():
 
 
 def test_build_kiss_transport_selector():
-    from pybulletin.config import _build_kiss
+    from pypbbs.config import _build_kiss
     cfg = _build_kiss({
         "transport": "kiss_tcp",
         "tcp_host": "127.0.0.1",

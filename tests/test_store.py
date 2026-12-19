@@ -6,8 +6,8 @@ import sqlite3
 
 import pytest
 
-from pybulletin.store.store import BBSStore
-from pybulletin.store.models import (
+from pypbbs.store.store import BBSStore
+from pypbbs.store.models import (
     Message, WPEntry,
     MSG_PRIVATE, MSG_BULLETIN, MSG_NTS,
     STATUS_NEW, STATUS_READ, STATUS_KILLED, STATUS_HELD, STATUS_FORWARDED,

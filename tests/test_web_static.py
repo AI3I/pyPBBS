@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 
-STATIC = Path("src/pybulletin/web/static")
+STATIC = Path("src/pypbbs/web/static")
 
 
 def _ids(path: Path) -> set[str]:

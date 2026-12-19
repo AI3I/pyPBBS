@@ -1,0 +1,21 @@
+[Unit]
+Description=pyPBBS web service (public BBS UI + sysop console)
+After=network-online.target pypbbs.service
+Wants=network-online.target
+Requires=pypbbs.service
+
+[Service]
+Type=simple
+User=pypbbs
+Group=pypbbs
+WorkingDirectory=/home/pypbbs/pyPBBS
+Environment=PYTHONPATH=src
+ExecStart=/usr/local/bin/pypbbs-python -m pypbbs.cli --config config/pypbbs.toml serve-web
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=10
+SendSIGKILL=yes
+
+[Install]
+WantedBy=multi-user.target

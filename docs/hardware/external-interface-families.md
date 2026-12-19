@@ -1,8 +1,8 @@
 # External Radio Interface Families
 
 This guide maps common radio-interface hardware to the most practical
-pyBulletin transport choices. Most of these devices are not BBS-specific; they
-expose audio, PTT, COS, or an external KISS modem path that pyBulletin can use.
+pyPBBS transport choices. Most of these devices are not BBS-specific; they
+expose audio, PTT, COS, or an external KISS modem path that pyPBBS can use.
 
 ## Recommended Rule
 
@@ -11,7 +11,7 @@ Use this order of preference:
 1. `kiss_tcp` through Dire Wolf or soundmodem when you want the quickest working
    RF node.
 2. `kiss_serial` when the device is already a hardware KISS TNC.
-3. native `afsk` when you specifically want pyBulletin to perform Bell 202 audio
+3. native `afsk` when you specifically want pyPBBS to perform Bell 202 audio
    modem work itself.
 
 Native `afsk` is useful and improving, but it still needs more field time than
@@ -23,7 +23,7 @@ Dire Wolf on noisy real-world channels.
 |---|---|---|---|---|
 | C-Media USB GPIO interfaces | Kits4Hams DINAH / PAUL, DMK URI/URIx, Repeater Builder RIM, Masters RA-25/33/35/40/42, many modified CM108/CM119 fobs | `kiss_tcp` with Dire Wolf | yes | often `cm108:/dev/hidrawN:<pin>` |
 | Masters Communications data/radio adapters | RA and DRA family boards | `kiss_tcp` with Dire Wolf | often yes | board-specific; many are C-Media USB audio/control devices |
-| DigiRig Mobile and similar USB audio/CAT/PTT interfaces | DigiRig Mobile, generic USB audio plus serial/CAT/PTT | `kiss_tcp` with Dire Wolf | yes | often `serial_rts:/dev/ttyUSB0`, CAT outside pyBulletin, or VOX |
+| DigiRig Mobile and similar USB audio/CAT/PTT interfaces | DigiRig Mobile, generic USB audio plus serial/CAT/PTT | `kiss_tcp` with Dire Wolf | yes | often `serial_rts:/dev/ttyUSB0`, CAT outside pyPBBS, or VOX |
 | VOX audio interfaces | SignaLink USB, generic USB audio into radio VOX | `kiss_tcp` with Dire Wolf | yes | usually `ptt_device = ""` |
 | Pi codec/HAT interfaces | UDRC, DRAWS, other Pi audio HATs | `kiss_tcp` with Dire Wolf | yes | usually `gpio:` or `gpiochip:` |
 | Integrated Pi radio boards | SHARI Pi3V / SA818, BRIAN-like integrated boards | `kiss_tcp` with Dire Wolf | lab/field validation | GPIO or board-specific PTT, careful audio/deviation tuning |
@@ -67,19 +67,19 @@ interface they expose:
 - USB audio plus separate PTT serial/control path: generic USB soundcard family
 - board-specific GPIO on a Pi: Pi codec/HAT family
 
-Recommended first path is still Dire Wolf or soundmodem with pyBulletin using
+Recommended first path is still Dire Wolf or soundmodem with pyPBBS using
 `kiss_tcp`. Move to native `afsk` after audio/PTT are confirmed.
 
 ## DigiRig Mobile
 
 DigiRig-style interfaces commonly expose USB audio plus serial/CAT/PTT
-functions. pyBulletin does not need to own CAT control when Dire Wolf is acting
+functions. pyPBBS does not need to own CAT control when Dire Wolf is acting
 as the modem.
 
 Recommended first path:
 
 - configure Dire Wolf for the DigiRig audio device and PTT method
-- configure pyBulletin as `kiss_tcp`
+- configure pyPBBS as `kiss_tcp`
 
 Possible native AFSK path:
 
@@ -103,8 +103,8 @@ Useful checks:
 arecord -l
 aplay -l
 ls -l /dev/hidraw* /dev/ttyUSB* /dev/ttyACM* 2>/dev/null
-pybulletin --config config/pybulletin.local.toml doctor-rf
-pybulletin --config config/pybulletin.local.toml doctor-afsk
+pypbbs --config config/pypbbs.local.toml doctor-rf
+pypbbs --config config/pypbbs.local.toml doctor-afsk
 sudo bash deploy/doctor.sh
 ```
 

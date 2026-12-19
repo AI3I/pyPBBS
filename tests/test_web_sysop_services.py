@@ -7,12 +7,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from pybulletin import sysop_control
-from pybulletin.auth import hash_password
-from pybulletin.config import load_config, update_config
-from pybulletin.store.models import Message, PRIV_SYSOP, STATUS_HELD, STATUS_KILLED, STATUS_NEW, User
-from pybulletin.web.app import WebApp
-from pybulletin.web.server import HTTPRequest
+from pypbbs import sysop_control
+from pypbbs.auth import hash_password
+from pypbbs.config import load_config, update_config
+from pypbbs.store.models import Message, PRIV_SYSOP, STATUS_HELD, STATUS_KILLED, STATUS_NEW, User
+from pypbbs.web.app import WebApp
+from pypbbs.web.server import HTTPRequest
 
 
 def _request(method: str, path: str, token: str = "", body: dict | None = None):
@@ -25,7 +25,7 @@ def _request(method: str, path: str, token: str = "", body: dict | None = None):
 
 @pytest.fixture
 def configured_app(tmp_path, store, monkeypatch):
-    base = tmp_path / "pybulletin.toml"
+    base = tmp_path / "pypbbs.toml"
     base.write_text("[node]\nnode_call = 'N0TEST'\n", encoding="utf-8")
     monkeypatch.setattr(sysop_control, "restart_core_later", AsyncMock())
     return WebApp(load_config(str(base)), store), base

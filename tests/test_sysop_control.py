@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from pybulletin.command.engine import CommandEngine
-from pybulletin.config import load_config, save_config
-from pybulletin import sysop_control
+from pypbbs.command.engine import CommandEngine
+from pypbbs.config import load_config, save_config
+from pypbbs import sysop_control
 
 
 @pytest.mark.asyncio
@@ -52,7 +52,7 @@ async def test_sysop_status_reports_optional_features(sysop_session, monkeypatch
 async def test_sysop_forward_saves_and_restarts_core(sysop_session, monkeypatch):
     saved = []
     restart = AsyncMock()
-    monkeypatch.setattr("pybulletin.config.save_config", lambda cfg, path: saved.append((cfg.forward.enabled, path)))
+    monkeypatch.setattr("pypbbs.config.save_config", lambda cfg, path: saved.append((cfg.forward.enabled, path)))
     monkeypatch.setattr(sysop_control, "restart_core_later", restart)
     await CommandEngine(sysop_session).dispatch("SYSOP FORWARD OFF")
     await asyncio.sleep(0)
@@ -72,7 +72,7 @@ async def test_sysop_radio_requires_configured_modem(sysop_session, monkeypatch)
 
 
 def test_feature_settings_survive_config_reload(tmp_path):
-    base = tmp_path / "pybulletin.toml"
+    base = tmp_path / "pypbbs.toml"
     base.write_text("[node]\nnode_call = 'N0TEST'\n", encoding="utf-8")
     cfg = load_config(str(base))
     cfg.forward.enabled = False

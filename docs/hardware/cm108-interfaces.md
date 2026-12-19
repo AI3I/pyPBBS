@@ -55,7 +55,7 @@ data miniDIN connector. Kits4Hams describes it as using a `CM119B` or `CM108B`
 USB audio codec and notes support for Dire Wolf-style use, including 1200/9600
 selection jumpers.
 
-For `pyBulletin`, treat it as:
+For `pyPBBS`, treat it as:
 
 - recommended first mode: `kiss_tcp` through Dire Wolf
 - native/lab mode: `afsk`
@@ -71,7 +71,7 @@ radio's packet/data connector rather than a fully custom cable harness.
 coupled solid-state relays for COS and PTT. Kits4Hams also describes it as
 using a `CM119B` or `CM108B` USB audio codec.
 
-For `pyBulletin`, treat it as:
+For `pyPBBS`, treat it as:
 
 - recommended first mode: `kiss_tcp` through Dire Wolf
 - native/lab mode: `afsk`
@@ -89,7 +89,7 @@ GPIO pin is actually wired to PTT on the assembled board.
 This is the broad DIY class: a plain USB C-Media audio dongle modified or wired
 for radio audio and PTT.
 
-For `pyBulletin`, treat it as:
+For `pyPBBS`, treat it as:
 
 - recommended first mode: `kiss_tcp` through Dire Wolf
 - native/lab mode: `afsk`
@@ -102,7 +102,7 @@ even if they are not sold as a complete radio interface product.
 ## Helpful Commands
 
 ```bash
-pybulletin --config config/pybulletin.local.toml doctor-afsk
+pypbbs --config config/pypbbs.local.toml doctor-afsk
 sudo bash deploy/doctor.sh
 ls -l /dev/hidraw*
 ```

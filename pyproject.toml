@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "pybulletin"
+name = "pypbbs"
 dynamic = ["version"]
 description = "Modern packet radio BBS with web UI, FBB-compatible forwarding, and AX.25/KISS/PACTOR transport"
 license = {text = "AGPL-3.0-or-later"}
@@ -19,7 +19,7 @@ audio = ["sounddevice>=0.4"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 
 [project.scripts]
-pybulletin = "pybulletin.cli:main"
+pypbbs = "pypbbs.cli:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -28,10 +28,10 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.dynamic]
-version = {attr = "pybulletin.__version__"}
+version = {attr = "pypbbs.__version__"}
 
 [tool.setuptools.package-data]
-pybulletin = ["py.typed"]
+pypbbs = ["py.typed"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

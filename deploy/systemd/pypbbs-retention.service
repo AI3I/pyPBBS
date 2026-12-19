@@ -1,0 +1,10 @@
+[Unit]
+Description=pyPBBS message retention cleanup
+
+[Service]
+Type=oneshot
+User=pypbbs
+Group=pypbbs
+WorkingDirectory=/home/pypbbs/pyPBBS
+Environment=PYTHONPATH=src
+ExecStart=/usr/local/bin/pypbbs-python -m pypbbs.cli --config config/pypbbs.toml run-retention

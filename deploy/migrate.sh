@@ -7,9 +7,9 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 usage() {
   cat <<'EOF'
 Usage:
-  sudo ./deploy/migrate.sh --from-fbb /fbb [--config /path/to/pybulletin.toml] [--dry-run]
+  sudo ./deploy/migrate.sh --from-fbb /fbb [--config /path/to/pypbbs.toml] [--dry-run]
 
-Imports an existing LinFBB/FBB data directory into pyBulletin:
+Imports an existing LinFBB/FBB data directory into pyPBBS:
   - mail/  (message files)
   - users  (user database)
   - forward/ (routing table and neighbor definitions)
@@ -17,7 +17,7 @@ Imports an existing LinFBB/FBB data directory into pyBulletin:
 
 Options:
   --from-fbb PATH   Path to the FBB data directory (required)
-  --config PATH     Path to pybulletin.toml (default: installed location)
+  --config PATH     Path to pypbbs.toml (default: installed location)
   --dry-run         Show what would be imported without writing anything
 EOF
 }
@@ -43,10 +43,10 @@ ensure_base_packages
 ensure_supported_python
 
 ROOT="$(repo_root)"
-[ -z "$CONFIG_PATH" ] && CONFIG_PATH="$PYBULLETIN_CONFIG_DEST"
+[ -z "$CONFIG_PATH" ] && CONFIG_PATH="$PYPBBS_CONFIG_DEST"
 
 CMD=(
-  "$PYBULLETIN_PYTHON_LINK"
+  "$PYPBBS_PYTHON_LINK"
   "$ROOT/scripts/migrate_fbb.py"
   --config "$CONFIG_PATH"
   --source "$FBB_SOURCE"

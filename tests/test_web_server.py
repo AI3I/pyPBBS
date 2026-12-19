@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 
-from pybulletin.web.server import HTTPRequest, HTTPResponse, HTTPServer
+from pypbbs.web.server import HTTPRequest, HTTPResponse, HTTPServer
 
 
 class _MemoryWriter:

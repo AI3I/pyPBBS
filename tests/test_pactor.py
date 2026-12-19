@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pybulletin.transport.pactor import (
+from pypbbs.transport.pactor import (
     PactorHostFrame,
     decode_host_stream,
     encode_host_frame,

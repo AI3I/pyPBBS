@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import pytest
 
-from pybulletin.config import ForwardNeighborConfig
-from pybulletin.forward.routes import matching_neighbors
-from pybulletin.store.models import Message, MSG_BULLETIN, MSG_NTS, MSG_PRIVATE
-from pybulletin.store.store import BBSStore
+from pypbbs.config import ForwardNeighborConfig
+from pypbbs.forward.routes import matching_neighbors
+from pypbbs.store.models import Message, MSG_BULLETIN, MSG_NTS, MSG_PRIVATE
+from pypbbs.store.store import BBSStore
 
 
 def _calls(message, neighbors):

@@ -2,9 +2,9 @@
 
 Kits4Hams `SHARI` can be used two ways:
 
-- recommended first path: Dire Wolf handles the modem and pyBulletin uses
+- recommended first path: Dire Wolf handles the modem and pyPBBS uses
   `kiss_tcp`
-- native pyBulletin path: pyBulletin handles Bell 202 audio directly with
+- native pyPBBS path: pyPBBS handles Bell 202 audio directly with
   `afsk`
 
 This page is specifically for the SHARI embedded-radio family, not the Kits4Hams
@@ -50,7 +50,7 @@ ptt_device    = "gpio:23"
 
 The SA818/SA818S radio chain is voice-oriented, so packet performance depends
 heavily on audio level and filtering. Expect real-world tuning work. Dire Wolf
-is the safer first modem choice until pyBulletin's native `afsk` path has more
+is the safer first modem choice until pyPBBS's native `afsk` path has more
 field time on this hardware.
 
 For Kits4Hams `DINAH` and `PAUL`, see:

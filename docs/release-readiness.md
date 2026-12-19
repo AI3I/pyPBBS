@@ -7,11 +7,11 @@ field validation or future development.
 
 These areas are ready for normal VPS or LAN deployment:
 
-- Core BBS service under `pybulletin.service`
-- Web/sysop/API service under `pybulletinweb.service`
+- Core BBS service under `pypbbs.service`
+- Web/sysop/API service under `pypbbsweb.service`
 - Telnet user access
 - SQLite store and retention timer
-- FBB ASCII forwarding between pyBulletin nodes
+- FBB ASCII forwarding between pyPBBS nodes
 - Repeatable FBB compressed B0 forwarding with LinBPQ over TCP in the isolated
   local lab, including interrupted transfer and retry
 - KISS serial and KISS TCP configuration paths
@@ -73,7 +73,7 @@ RF users.
 
 ## Web Exposure Notes
 
-`pybulletinweb.service` defaults to `127.0.0.1:8080`. Keep it on loopback and
+`pypbbsweb.service` defaults to `127.0.0.1:8080`. Keep it on loopback and
 proxy it with nginx for internet access.
 
 The public UI and sysop console share the same backend:

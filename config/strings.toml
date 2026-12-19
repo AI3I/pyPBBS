@@ -1,4 +1,4 @@
-# pyBulletin user-visible string catalog
+# pyPBBS user-visible string catalog
 # Edit this file while the BBS is running — changes take effect within 30 seconds.
 # Keys use dotted notation: [section] key = "value"
 # Substitution tokens use Python str.format() syntax: {node}, {call}, etc.
@@ -70,7 +70,7 @@ short = """\r
 ?<cmd> detail  e.g. ?L ?S ?K ?F ?U ?IL\r
 """
 
-banner = "\r\npyBulletin — {branding} [{node_call}] — {version}\r\n"
+banner = "\r\npyPBBS — {branding} [{node_call}] — {version}\r\n"
 
 # ---------------------------------------------------------------------------
 # ?<cmd> — per-command detailed help

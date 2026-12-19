@@ -3,7 +3,7 @@
 # The StringCatalog hot-reloads within 30 seconds of the file changing.
 #
 # Usage:  bash deploy/strings.sh [user@]host
-#         bash deploy/strings.sh root@pybulletin.ai3i.net
+#         bash deploy/strings.sh root@pypbbs.ai3i.net
 set -euo pipefail
 
 HOST="${1:-}"
@@ -14,7 +14,7 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 SRC="$SCRIPT_DIR/../config/strings.toml"
-DEST="/home/pybulletin/pyBulletin/config/strings.toml"
+DEST="/home/pypbbs/pyPBBS/config/strings.toml"
 
 rsync -v --checksum "$SRC" "${HOST}:${DEST}"
 echo "[strings] pushed — hot-reload in ≤30s, no restart needed"

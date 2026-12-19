@@ -11,17 +11,17 @@ selinux_state="unavailable"
 command -v getenforce >/dev/null 2>&1 && selinux_state="$(getenforce 2>/dev/null || printf 'unknown')"
 
 app_user_ok="no"
-id -u "$PYBULLETIN_USER" >/dev/null 2>&1 && app_user_ok="yes"
+id -u "$PYPBBS_USER" >/dev/null 2>&1 && app_user_ok="yes"
 
 dialout_ok="no"
-id -nG "$PYBULLETIN_USER" 2>/dev/null | grep -qE '\b(dialout|uucp|lock)\b' && dialout_ok="yes"
+id -nG "$PYPBBS_USER" 2>/dev/null | grep -qE '\b(dialout|uucp|lock)\b' && dialout_ok="yes"
 
 audio_ok="no"
-id -nG "$PYBULLETIN_USER" 2>/dev/null | grep -qE '\baudio\b' && audio_ok="yes"
+id -nG "$PYPBBS_USER" 2>/dev/null | grep -qE '\baudio\b' && audio_ok="yes"
 
 # --- Services ---
 for svc_var in SERVICE_NAME WEB_SERVICE_NAME FORWARD_TIMER_NAME RETENTION_TIMER_NAME; do
-  eval "unit=\$PYBULLETIN_${svc_var}"
+  eval "unit=\$PYPBBS_${svc_var}"
   eval "state_var=svc_${svc_var,,}"
   s="missing"
   systemctl list-unit-files "$unit" >/dev/null 2>&1 && s="$(systemctl is-active "$unit" 2>/dev/null || true)"
@@ -36,18 +36,18 @@ systemctl list-unit-files fail2ban.service >/dev/null 2>&1 \
 
 # --- Config / data ---
 config_ok="no"
-[ -f "$PYBULLETIN_CONFIG_DEST" ] && config_ok="yes"
+[ -f "$PYPBBS_CONFIG_DEST" ] && config_ok="yes"
 
 db_path="" files_path="" transport="" tnc_device="" afsk_input="" afsk_output="" afsk_ptt=""
-if [ -f "$PYBULLETIN_CONFIG_DEST" ]; then
-  readarray -t cfg_values < <("${PYBULLETIN_PYTHON_LINK:-/usr/bin/python3}" - <<PY
+if [ -f "$PYPBBS_CONFIG_DEST" ]; then
+  readarray -t cfg_values < <("${PYPBBS_PYTHON_LINK:-/usr/bin/python3}" - <<PY
 import sys
 try:
     import tomllib
 except ImportError:
     import tomli as tomllib
 from pathlib import Path
-cfg = tomllib.loads(Path("$PYBULLETIN_CONFIG_DEST").read_text())
+cfg = tomllib.loads(Path("$PYPBBS_CONFIG_DEST").read_text())
 print(cfg.get("store", {}).get("sqlite_path", ""))
 print(cfg.get("store", {}).get("files_path", ""))
 print(cfg.get("kiss", {}).get("transport", "disabled"))
@@ -69,7 +69,7 @@ fi
 for var in db_path files_path; do
   eval "v=\$$var"
   if [ -n "$v" ] && [ "${v#/}" = "$v" ]; then
-    eval "$var=$PYBULLETIN_APP_DIR/${v#./}"
+    eval "$var=$PYPBBS_APP_DIR/${v#./}"
   fi
 done
 
@@ -90,12 +90,12 @@ ptt_ok="not configured"
 cmedia_rule_ok="missing"
 hidraw_found="none"
 
-if [ -f /etc/udev/rules.d/99-pybulletin-cmedia.rules ] || [ -f /lib/udev/rules.d/99-pybulletin-cmedia.rules ]; then
+if [ -f /etc/udev/rules.d/99-pypbbs-cmedia.rules ] || [ -f /lib/udev/rules.d/99-pypbbs-cmedia.rules ]; then
   cmedia_rule_ok="present"
 fi
 
-if [ -f "$PYBULLETIN_CONFIG_DEST" ]; then
-  sounddevice_ok="$("${PYBULLETIN_PYTHON_LINK:-/usr/bin/python3}" - <<PY
+if [ -f "$PYPBBS_CONFIG_DEST" ]; then
+  sounddevice_ok="$("${PYPBBS_PYTHON_LINK:-/usr/bin/python3}" - <<PY
 try:
     import sounddevice  # type: ignore
 except Exception:
@@ -104,7 +104,7 @@ else:
     print("available")
 PY
 )"
-  pyaudio_ok="$("${PYBULLETIN_PYTHON_LINK:-/usr/bin/python3}" - <<PY
+  pyaudio_ok="$("${PYPBBS_PYTHON_LINK:-/usr/bin/python3}" - <<PY
 try:
     import pyaudio  # type: ignore
 except Exception:
@@ -152,7 +152,7 @@ for dev in /sys/class/hidraw/hidraw*/device/uevent; do
   fi
 done
 
-# --- Kernel AX.25 is optional; pyBulletin uses userspace KISS/AFSK paths. ---
+# --- Kernel AX.25 is optional; pyPBBS uses userspace KISS/AFSK paths. ---
 kernel_ax25="unavailable (not required)"
 if lsmod 2>/dev/null | grep -q '^ax25 '; then
   kernel_ax25="loaded (not required)"
@@ -162,26 +162,26 @@ fi
 
 # --- API health ---
 api_health="unavailable"
-s="$(systemctl is-active "$PYBULLETIN_WEB_SERVICE_NAME" 2>/dev/null || true)"
+s="$(systemctl is-active "$PYPBBS_WEB_SERVICE_NAME" 2>/dev/null || true)"
 if [ "$s" = "active" ]; then
   api_health="$(curl -fsS http://127.0.0.1:8080/api/health 2>/dev/null || printf 'unavailable')"
 fi
 
 sysop_bootstrap="no"
-[ -f "$PYBULLETIN_SYSOP_BOOTSTRAP_NOTE" ] && sysop_bootstrap="yes"
+[ -f "$PYPBBS_SYSOP_BOOTSTRAP_NOTE" ] && sysop_bootstrap="yes"
 
 # --- Print report ---
-status "user"              "$PYBULLETIN_USER ($app_user_ok)"
+status "user"              "$PYPBBS_USER ($app_user_ok)"
 status "serial group"      "dialout/lock ($dialout_ok)"
 status "audio group"       "audio ($audio_ok)"
-status "app dir"           "$PYBULLETIN_APP_DIR"
-status "config"            "$PYBULLETIN_CONFIG_DEST ($config_ok)"
+status "app dir"           "$PYPBBS_APP_DIR"
+status "config"            "$PYPBBS_CONFIG_DEST ($config_ok)"
 status "database"          "${db_path:-unset} ($db_ok)"
 status "files dir"         "${files_path:-unset} ($files_ok)"
-status "core service"      "$PYBULLETIN_SERVICE_NAME ($svc_service_name)"
-status "web service"       "$PYBULLETIN_WEB_SERVICE_NAME ($svc_web_service_name)"
-status "legacy forward timer (disabled by default)" "$PYBULLETIN_FORWARD_TIMER_NAME ($svc_forward_timer_name)"
-status "retention timer"   "$PYBULLETIN_RETENTION_TIMER_NAME ($svc_retention_timer_name)"
+status "core service"      "$PYPBBS_SERVICE_NAME ($svc_service_name)"
+status "web service"       "$PYPBBS_WEB_SERVICE_NAME ($svc_web_service_name)"
+status "legacy forward timer (disabled by default)" "$PYPBBS_FORWARD_TIMER_NAME ($svc_forward_timer_name)"
+status "retention timer"   "$PYPBBS_RETENTION_TIMER_NAME ($svc_retention_timer_name)"
 status "fail2ban"          "fail2ban.service ($fail2ban_state)"
 status "selinux"           "$selinux_state"
 status "kernel ax25"       "$kernel_ax25"
@@ -195,4 +195,4 @@ status "afsk ptt"          "$ptt_ok"
 status "cm108 udev rule"   "$cmedia_rule_ok"
 status "cm108 hidraw"      "$hidraw_found"
 status "api health"        "$api_health"
-status "sysop bootstrap"   "$PYBULLETIN_SYSOP_BOOTSTRAP_NOTE ($sysop_bootstrap)"
+status "sysop bootstrap"   "$PYPBBS_SYSOP_BOOTSTRAP_NOTE ($sysop_bootstrap)"

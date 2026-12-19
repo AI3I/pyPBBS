@@ -1,31 +1,31 @@
 #!/usr/bin/env bash
-# deploy/lib.sh — shared functions for pyBulletin deploy scripts
+# deploy/lib.sh — shared functions for pyPBBS deploy scripts
 # Source this file; do not execute directly.
 
-PYBULLETIN_USER="${PYBULLETIN_USER:-pybulletin}"
-PYBULLETIN_GROUP="${PYBULLETIN_GROUP:-$PYBULLETIN_USER}"
-PYBULLETIN_HOME="${PYBULLETIN_HOME:-/home/$PYBULLETIN_USER}"
-PYBULLETIN_APP_DIR="${PYBULLETIN_APP_DIR:-$PYBULLETIN_HOME/pyBulletin}"
-PYBULLETIN_SERVICE_NAME="${PYBULLETIN_SERVICE_NAME:-pybulletin.service}"
-PYBULLETIN_WEB_SERVICE_NAME="${PYBULLETIN_WEB_SERVICE_NAME:-pybulletinweb.service}"
-PYBULLETIN_FORWARD_SERVICE_NAME="${PYBULLETIN_FORWARD_SERVICE_NAME:-pybulletin-forward.service}"
-PYBULLETIN_FORWARD_TIMER_NAME="${PYBULLETIN_FORWARD_TIMER_NAME:-pybulletin-forward.timer}"
-PYBULLETIN_RETENTION_SERVICE_NAME="${PYBULLETIN_RETENTION_SERVICE_NAME:-pybulletin-retention.service}"
-PYBULLETIN_RETENTION_TIMER_NAME="${PYBULLETIN_RETENTION_TIMER_NAME:-pybulletin-retention.timer}"
-PYBULLETIN_SYSTEMD_DIR="${PYBULLETIN_SYSTEMD_DIR:-/etc/systemd/system}"
-PYBULLETIN_CONFIG_SRC="${PYBULLETIN_CONFIG_SRC:-config/pybulletin.toml}"
-PYBULLETIN_CONFIG_DEST="${PYBULLETIN_CONFIG_DEST:-$PYBULLETIN_APP_DIR/config/pybulletin.toml}"
-PYBULLETIN_PKG_AUTO_INSTALL="${PYBULLETIN_PKG_AUTO_INSTALL:-1}"
-PYBULLETIN_PYTHON_LINK="${PYBULLETIN_PYTHON_LINK:-/usr/local/bin/pybulletin-python}"
-PYBULLETIN_FAIL2BAN_DIR="${PYBULLETIN_FAIL2BAN_DIR:-/etc/fail2ban}"
-PYBULLETIN_LOGROTATE_DIR="${PYBULLETIN_LOGROTATE_DIR:-/etc/logrotate.d}"
-PYBULLETIN_UDEV_RULES_DIR="${PYBULLETIN_UDEV_RULES_DIR:-/etc/udev/rules.d}"
-PYBULLETIN_FAIL2BAN_BADIP_LIST="${PYBULLETIN_FAIL2BAN_BADIP_LIST:-$PYBULLETIN_APP_DIR/config/fail2ban-badip.local}"
-PYBULLETIN_FAIL2BAN_BADIP_STATE="${PYBULLETIN_FAIL2BAN_BADIP_STATE:-$PYBULLETIN_APP_DIR/data/fail2ban-badip-applied.txt}"
-PYBULLETIN_SYSOP_BOOTSTRAP_NOTE="${PYBULLETIN_SYSOP_BOOTSTRAP_NOTE:-/root/pybulletin-initial-sysop.txt}"
-PYBULLETIN_TMP_SWAPFILE="${PYBULLETIN_TMP_SWAPFILE:-/swapfile-pybulletin}"
-PYBULLETIN_TMP_SWAP_MB="${PYBULLETIN_TMP_SWAP_MB:-1024}"
-PYBULLETIN_CONFIG_BACKUP_DIR="${PYBULLETIN_CONFIG_BACKUP_DIR:-$PYBULLETIN_APP_DIR/config/backups}"
+PYPBBS_USER="${PYPBBS_USER:-pypbbs}"
+PYPBBS_GROUP="${PYPBBS_GROUP:-$PYPBBS_USER}"
+PYPBBS_HOME="${PYPBBS_HOME:-/home/$PYPBBS_USER}"
+PYPBBS_APP_DIR="${PYPBBS_APP_DIR:-$PYPBBS_HOME/pyPBBS}"
+PYPBBS_SERVICE_NAME="${PYPBBS_SERVICE_NAME:-pypbbs.service}"
+PYPBBS_WEB_SERVICE_NAME="${PYPBBS_WEB_SERVICE_NAME:-pypbbsweb.service}"
+PYPBBS_FORWARD_SERVICE_NAME="${PYPBBS_FORWARD_SERVICE_NAME:-pypbbs-forward.service}"
+PYPBBS_FORWARD_TIMER_NAME="${PYPBBS_FORWARD_TIMER_NAME:-pypbbs-forward.timer}"
+PYPBBS_RETENTION_SERVICE_NAME="${PYPBBS_RETENTION_SERVICE_NAME:-pypbbs-retention.service}"
+PYPBBS_RETENTION_TIMER_NAME="${PYPBBS_RETENTION_TIMER_NAME:-pypbbs-retention.timer}"
+PYPBBS_SYSTEMD_DIR="${PYPBBS_SYSTEMD_DIR:-/etc/systemd/system}"
+PYPBBS_CONFIG_SRC="${PYPBBS_CONFIG_SRC:-config/pypbbs.toml}"
+PYPBBS_CONFIG_DEST="${PYPBBS_CONFIG_DEST:-$PYPBBS_APP_DIR/config/pypbbs.toml}"
+PYPBBS_PKG_AUTO_INSTALL="${PYPBBS_PKG_AUTO_INSTALL:-1}"
+PYPBBS_PYTHON_LINK="${PYPBBS_PYTHON_LINK:-/usr/local/bin/pypbbs-python}"
+PYPBBS_FAIL2BAN_DIR="${PYPBBS_FAIL2BAN_DIR:-/etc/fail2ban}"
+PYPBBS_LOGROTATE_DIR="${PYPBBS_LOGROTATE_DIR:-/etc/logrotate.d}"
+PYPBBS_UDEV_RULES_DIR="${PYPBBS_UDEV_RULES_DIR:-/etc/udev/rules.d}"
+PYPBBS_FAIL2BAN_BADIP_LIST="${PYPBBS_FAIL2BAN_BADIP_LIST:-$PYPBBS_APP_DIR/config/fail2ban-badip.local}"
+PYPBBS_FAIL2BAN_BADIP_STATE="${PYPBBS_FAIL2BAN_BADIP_STATE:-$PYPBBS_APP_DIR/data/fail2ban-badip-applied.txt}"
+PYPBBS_SYSOP_BOOTSTRAP_NOTE="${PYPBBS_SYSOP_BOOTSTRAP_NOTE:-/root/pypbbs-initial-sysop.txt}"
+PYPBBS_TMP_SWAPFILE="${PYPBBS_TMP_SWAPFILE:-/swapfile-pypbbs}"
+PYPBBS_TMP_SWAP_MB="${PYPBBS_TMP_SWAP_MB:-1024}"
+PYPBBS_CONFIG_BACKUP_DIR="${PYPBBS_CONFIG_BACKUP_DIR:-$PYPBBS_APP_DIR/config/backups}"
 
 repo_root() {
   local src
@@ -37,11 +37,11 @@ repo_root() {
 }
 
 log() {
-  printf '[pybulletin] %s\n' "$*"
+  printf '[pypbbs] %s\n' "$*"
 }
 
 die() {
-  printf '[pybulletin] ERROR: %s\n' "$*" >&2
+  printf '[pypbbs] ERROR: %s\n' "$*" >&2
   exit 1
 }
 
@@ -74,28 +74,28 @@ maybe_enable_temp_swap() {
   mem_mb="$(mem_total_mb)"
   swap_mb="$(swap_total_mb)"
   [ "${mem_mb:-0}" -ge 1400 ] || [ "${swap_mb:-0}" -gt 0 ] && return 0
-  [ -e "$PYBULLETIN_TMP_SWAPFILE" ] && return 0
+  [ -e "$PYPBBS_TMP_SWAPFILE" ] && return 0
   command -v swapon >/dev/null 2>&1 && command -v mkswap >/dev/null 2>&1 || return 0
-  log "enabling temporary swap (${PYBULLETIN_TMP_SWAP_MB}MB) for package installation"
+  log "enabling temporary swap (${PYPBBS_TMP_SWAP_MB}MB) for package installation"
   if command -v fallocate >/dev/null 2>&1; then
-    fallocate -l "${PYBULLETIN_TMP_SWAP_MB}M" "$PYBULLETIN_TMP_SWAPFILE"
+    fallocate -l "${PYPBBS_TMP_SWAP_MB}M" "$PYPBBS_TMP_SWAPFILE"
   else
-    dd if=/dev/zero of="$PYBULLETIN_TMP_SWAPFILE" bs=1M count="$PYBULLETIN_TMP_SWAP_MB" status=none
+    dd if=/dev/zero of="$PYPBBS_TMP_SWAPFILE" bs=1M count="$PYPBBS_TMP_SWAP_MB" status=none
   fi
-  chmod 600 "$PYBULLETIN_TMP_SWAPFILE"
-  mkswap "$PYBULLETIN_TMP_SWAPFILE" >/dev/null
-  swapon "$PYBULLETIN_TMP_SWAPFILE"
+  chmod 600 "$PYPBBS_TMP_SWAPFILE"
+  mkswap "$PYPBBS_TMP_SWAPFILE" >/dev/null
+  swapon "$PYPBBS_TMP_SWAPFILE"
 }
 
 disable_temp_swap() {
-  if [ -e "$PYBULLETIN_TMP_SWAPFILE" ]; then
-    swapoff "$PYBULLETIN_TMP_SWAPFILE" >/dev/null 2>&1 || true
-    rm -f "$PYBULLETIN_TMP_SWAPFILE"
+  if [ -e "$PYPBBS_TMP_SWAPFILE" ]; then
+    swapoff "$PYPBBS_TMP_SWAPFILE" >/dev/null 2>&1 || true
+    rm -f "$PYPBBS_TMP_SWAPFILE"
   fi
 }
 
 install_packages() {
-  [ "$PYBULLETIN_PKG_AUTO_INSTALL" = "1" ] || return 0
+  [ "$PYPBBS_PKG_AUTO_INSTALL" = "1" ] || return 0
   [ "$#" -gt 0 ] || return 0
   local mgr
   mgr="$(pkg_manager)" || die "no supported package manager found"
@@ -154,7 +154,7 @@ selected_python_bin() {
 ensure_supported_python() {
   local mgr current
   if current="$(selected_python_bin)"; then
-    ln -sf "$current" "$PYBULLETIN_PYTHON_LINK"
+    ln -sf "$current" "$PYPBBS_PYTHON_LINK"
     return 0
   fi
   mgr="$(pkg_manager)" || die "no supported package manager found"
@@ -163,7 +163,7 @@ ensure_supported_python() {
     dnf|yum) install_packages python3.12 || install_packages python3.11 || install_packages python3.10 ;;
   esac
   current="$(selected_python_bin)" || die "unable to locate Python 3.10+ after package install"
-  ln -sf "$current" "$PYBULLETIN_PYTHON_LINK"
+  ln -sf "$current" "$PYPBBS_PYTHON_LINK"
 }
 
 require_root() {
@@ -171,18 +171,18 @@ require_root() {
 }
 
 ensure_group() {
-  getent group "$PYBULLETIN_GROUP" >/dev/null || groupadd --system "$PYBULLETIN_GROUP"
+  getent group "$PYPBBS_GROUP" >/dev/null || groupadd --system "$PYPBBS_GROUP"
 }
 
 ensure_user() {
-  if ! id -u "$PYBULLETIN_USER" >/dev/null 2>&1; then
+  if ! id -u "$PYPBBS_USER" >/dev/null 2>&1; then
     useradd \
       --system \
       --create-home \
-      --home-dir "$PYBULLETIN_HOME" \
-      --gid "$PYBULLETIN_GROUP" \
+      --home-dir "$PYPBBS_HOME" \
+      --gid "$PYPBBS_GROUP" \
       --shell /bin/bash \
-      "$PYBULLETIN_USER"
+      "$PYPBBS_USER"
   fi
 }
 
@@ -196,24 +196,24 @@ ensure_dialout_membership() {
     *)       serial_group="dialout" ;;
   esac
   if getent group "$serial_group" >/dev/null 2>&1; then
-    usermod -aG "$serial_group" "$PYBULLETIN_USER" || true
-    log "added $PYBULLETIN_USER to group $serial_group for serial TNC access"
+    usermod -aG "$serial_group" "$PYPBBS_USER" || true
+    log "added $PYPBBS_USER to group $serial_group for serial TNC access"
   fi
   # Also add to 'lock' group (Fedora/RHEL) if present
   if getent group lock >/dev/null 2>&1; then
-    usermod -aG lock "$PYBULLETIN_USER" || true
+    usermod -aG lock "$PYPBBS_USER" || true
   fi
 }
 
 ensure_audio_membership() {
   if getent group audio >/dev/null 2>&1; then
-    usermod -aG audio "$PYBULLETIN_USER" || true
-    log "added $PYBULLETIN_USER to group audio for USB soundcard and hidraw access"
+    usermod -aG audio "$PYPBBS_USER" || true
+    log "added $PYPBBS_USER to group audio for USB soundcard and hidraw access"
   fi
 }
 
 install_optional_packages() {
-  [ "$PYBULLETIN_PKG_AUTO_INSTALL" = "1" ] || return 0
+  [ "$PYPBBS_PKG_AUTO_INSTALL" = "1" ] || return 0
   [ "$#" -gt 0 ] || return 0
   local pkg
   for pkg in "$@"; do
@@ -245,24 +245,24 @@ ensure_rf_runtime_packages() {
 }
 
 ensure_layout() {
-  install -d -o "$PYBULLETIN_USER" -g "$PYBULLETIN_GROUP"       "$PYBULLETIN_APP_DIR"
-  install -d -o "$PYBULLETIN_USER" -g "$PYBULLETIN_GROUP"       "$PYBULLETIN_APP_DIR/data"
-  install -d -o "$PYBULLETIN_USER" -g "$PYBULLETIN_GROUP"       "$PYBULLETIN_APP_DIR/data/files"
-  install -d -o "$PYBULLETIN_USER" -g "$PYBULLETIN_GROUP"       "$PYBULLETIN_APP_DIR/logs"
-  install -d -o "$PYBULLETIN_USER" -g "$PYBULLETIN_GROUP"       "$PYBULLETIN_APP_DIR/config"
-  install -d -o "$PYBULLETIN_USER" -g "$PYBULLETIN_GROUP" -m 0750 /var/log/pybulletin
-  touch /var/log/pybulletin/authfail.log
-  chown "$PYBULLETIN_USER:$PYBULLETIN_GROUP" /var/log/pybulletin/authfail.log
-  chmod 0640 /var/log/pybulletin/authfail.log
+  install -d -o "$PYPBBS_USER" -g "$PYPBBS_GROUP"       "$PYPBBS_APP_DIR"
+  install -d -o "$PYPBBS_USER" -g "$PYPBBS_GROUP"       "$PYPBBS_APP_DIR/data"
+  install -d -o "$PYPBBS_USER" -g "$PYPBBS_GROUP"       "$PYPBBS_APP_DIR/data/files"
+  install -d -o "$PYPBBS_USER" -g "$PYPBBS_GROUP"       "$PYPBBS_APP_DIR/logs"
+  install -d -o "$PYPBBS_USER" -g "$PYPBBS_GROUP"       "$PYPBBS_APP_DIR/config"
+  install -d -o "$PYPBBS_USER" -g "$PYPBBS_GROUP" -m 0750 /var/log/pypbbs
+  touch /var/log/pypbbs/authfail.log
+  chown "$PYPBBS_USER:$PYPBBS_GROUP" /var/log/pypbbs/authfail.log
+  chmod 0640 /var/log/pypbbs/authfail.log
 }
 
 ensure_runtime_ownership() {
-  [ -d "$PYBULLETIN_APP_DIR" ] && chown -R "$PYBULLETIN_USER:$PYBULLETIN_GROUP" "$PYBULLETIN_APP_DIR"
+  [ -d "$PYPBBS_APP_DIR" ] && chown -R "$PYPBBS_USER:$PYPBBS_GROUP" "$PYPBBS_APP_DIR"
 }
 
 ensure_selinux_contexts() {
   if command -v restorecon >/dev/null 2>&1; then
-    restorecon -RF "$PYBULLETIN_HOME" >/dev/null 2>&1 || true
+    restorecon -RF "$PYPBBS_HOME" >/dev/null 2>&1 || true
     # Serial devices — restore context so the service user can open them
     for dev in /dev/ttyS* /dev/ttyUSB* /dev/ttyACM*; do
       [ -e "$dev" ] && restorecon "$dev" >/dev/null 2>&1 || true
@@ -276,41 +276,41 @@ sync_tree() {
   root="$(repo_root)"
   # Sync everything except node-specific config, data, and logs.
   # strings.toml is part of the software and IS updated on every upgrade.
-  # pybulletin.toml (node config) is protected by install_config_if_missing.
+  # pypbbs.toml (node config) is protected by install_config_if_missing.
   rsync -a \
     --delete \
     --exclude '.git/' \
     --exclude '.pytest_cache/' \
     --exclude '__pycache__/' \
     --exclude '*.pyc' \
-    --exclude 'config/pybulletin.toml' \
-    --exclude 'config/pybulletin.local.toml' \
+    --exclude 'config/pypbbs.toml' \
+    --exclude 'config/pypbbs.local.toml' \
     --exclude 'data/' \
     --exclude 'logs/' \
-    "$root"/ "$PYBULLETIN_APP_DIR"/
-  chown -R "$PYBULLETIN_USER:$PYBULLETIN_GROUP" "$PYBULLETIN_APP_DIR"
+    "$root"/ "$PYPBBS_APP_DIR"/
+  chown -R "$PYPBBS_USER:$PYPBBS_GROUP" "$PYPBBS_APP_DIR"
 }
 
 install_config_if_missing() {
   local root
   root="$(repo_root)"
-  if [ ! -f "$PYBULLETIN_CONFIG_DEST" ]; then
-    install -o "$PYBULLETIN_USER" -g "$PYBULLETIN_GROUP" -m 0640 \
-      "$root/$PYBULLETIN_CONFIG_SRC" "$PYBULLETIN_CONFIG_DEST"
+  if [ ! -f "$PYPBBS_CONFIG_DEST" ]; then
+    install -o "$PYPBBS_USER" -g "$PYPBBS_GROUP" -m 0640 \
+      "$root/$PYPBBS_CONFIG_SRC" "$PYPBBS_CONFIG_DEST"
   fi
 }
 
 backup_config_if_present() {
   local stamp dest_dir config_dir file base
-  config_dir="$(dirname "$PYBULLETIN_CONFIG_DEST")"
+  config_dir="$(dirname "$PYPBBS_CONFIG_DEST")"
   [ -d "$config_dir" ] || return 0
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-  dest_dir="$PYBULLETIN_CONFIG_BACKUP_DIR/$stamp"
-  for file in "$PYBULLETIN_CONFIG_DEST" "$config_dir/pybulletin.local.toml"; do
+  dest_dir="$PYPBBS_CONFIG_BACKUP_DIR/$stamp"
+  for file in "$PYPBBS_CONFIG_DEST" "$config_dir/pypbbs.local.toml"; do
     [ -f "$file" ] || continue
-    install -d -o "$PYBULLETIN_USER" -g "$PYBULLETIN_GROUP" -m 0750 "$dest_dir"
+    install -d -o "$PYPBBS_USER" -g "$PYPBBS_GROUP" -m 0750 "$dest_dir"
     base="$(basename "$file")"
-    install -o "$PYBULLETIN_USER" -g "$PYBULLETIN_GROUP" -m 0640 "$file" "$dest_dir/$base"
+    install -o "$PYPBBS_USER" -g "$PYPBBS_GROUP" -m 0640 "$file" "$dest_dir/$base"
   done
   [ -d "$dest_dir" ] && log "config backup created at $dest_dir"
 }
@@ -318,9 +318,9 @@ backup_config_if_present() {
 install_optional_config_if_missing() {
   local relative_src="$1" dest_name="$2" root dest
   root="$(repo_root)"
-  dest="$(dirname "$PYBULLETIN_CONFIG_DEST")/$dest_name"
+  dest="$(dirname "$PYPBBS_CONFIG_DEST")/$dest_name"
   if [ ! -f "$dest" ] && [ -f "$root/$relative_src" ]; then
-    install -o "$PYBULLETIN_USER" -g "$PYBULLETIN_GROUP" -m 0640 \
+    install -o "$PYPBBS_USER" -g "$PYPBBS_GROUP" -m 0640 \
       "$root/$relative_src" "$dest"
   fi
 }
@@ -329,42 +329,42 @@ install_or_refresh_service() {
   local root
   root="$(repo_root)"
   for unit in \
-    pybulletin.service \
-    pybulletinweb.service \
-    pybulletin-forward.service \
-    pybulletin-forward.timer \
-    pybulletin-retention.service \
-    pybulletin-retention.timer
+    pypbbs.service \
+    pypbbsweb.service \
+    pypbbs-forward.service \
+    pypbbs-forward.timer \
+    pypbbs-retention.service \
+    pypbbs-retention.timer
   do
     install -o root -g root -m 0644 \
       "$root/deploy/systemd/$unit" \
-      "$PYBULLETIN_SYSTEMD_DIR/$unit"
+      "$PYPBBS_SYSTEMD_DIR/$unit"
   done
   # Remove legacy hyphenated split web unit if present.
-  systemctl disable --now pybulletin-web.service >/dev/null 2>&1 || true
-  rm -f "$PYBULLETIN_SYSTEMD_DIR/pybulletin-web.service"
+  systemctl disable --now pypbbs-web.service >/dev/null 2>&1 || true
+  rm -f "$PYPBBS_SYSTEMD_DIR/pypbbs-web.service"
   systemctl daemon-reload
-  systemctl reset-failed pybulletin-web.service >/dev/null 2>&1 || true
+  systemctl reset-failed pypbbs-web.service >/dev/null 2>&1 || true
 }
 
 install_sysop_control_sudoers() {
   local systemctl_bin sudoers_file tmp
   systemctl_bin="$(command -v systemctl)" || die "systemctl is required for SYSOP service control"
-  sudoers_file="/etc/sudoers.d/pybulletin-sysop"
+  sudoers_file="/etc/sudoers.d/pypbbs-sysop"
   tmp="$(mktemp)"
   {
-    printf '%s ALL=(root) NOPASSWD: %s enable --now pybulletinweb.service\n' "$PYBULLETIN_USER" "$systemctl_bin"
-    printf '%s ALL=(root) NOPASSWD: %s disable --now pybulletinweb.service\n' "$PYBULLETIN_USER" "$systemctl_bin"
-    printf '%s ALL=(root) NOPASSWD: %s restart pybulletinweb.service\n' "$PYBULLETIN_USER" "$systemctl_bin"
-    printf '%s ALL=(root) NOPASSWD: %s restart pybulletin.service\n' "$PYBULLETIN_USER" "$systemctl_bin"
+    printf '%s ALL=(root) NOPASSWD: %s enable --now pypbbsweb.service\n' "$PYPBBS_USER" "$systemctl_bin"
+    printf '%s ALL=(root) NOPASSWD: %s disable --now pypbbsweb.service\n' "$PYPBBS_USER" "$systemctl_bin"
+    printf '%s ALL=(root) NOPASSWD: %s restart pypbbsweb.service\n' "$PYPBBS_USER" "$systemctl_bin"
+    printf '%s ALL=(root) NOPASSWD: %s restart pypbbs.service\n' "$PYPBBS_USER" "$systemctl_bin"
   } > "$tmp"
   visudo -cf "$tmp" >/dev/null || { rm -f "$tmp"; die "invalid SYSOP sudoers policy"; }
   install -o root -g root -m 0440 "$tmp" "$sudoers_file"
   rm -f "$tmp"
 }
 
-service_is_active()     { systemctl is-active --quiet "$PYBULLETIN_SERVICE_NAME"; }
-web_service_is_active() { systemctl is-active --quiet "$PYBULLETIN_WEB_SERVICE_NAME"; }
+service_is_active()     { systemctl is-active --quiet "$PYPBBS_SERVICE_NAME"; }
+web_service_is_active() { systemctl is-active --quiet "$PYPBBS_WEB_SERVICE_NAME"; }
 
 wait_for_systemd_active() {
   local unit="$1" timeout="${2:-30}" start now state
@@ -382,36 +382,36 @@ wait_for_systemd_active() {
 }
 
 restart_service_hard() {
-  service_is_active && { systemctl kill -s SIGKILL "$PYBULLETIN_SERVICE_NAME" || true; sleep 1; }
-  systemctl start "$PYBULLETIN_SERVICE_NAME"
+  service_is_active && { systemctl kill -s SIGKILL "$PYPBBS_SERVICE_NAME" || true; sleep 1; }
+  systemctl start "$PYPBBS_SERVICE_NAME"
 }
 
 restart_web_service_hard() {
-  web_service_is_active && { systemctl kill -s SIGKILL "$PYBULLETIN_WEB_SERVICE_NAME" || true; sleep 1; }
-  systemctl start "$PYBULLETIN_WEB_SERVICE_NAME"
+  web_service_is_active && { systemctl kill -s SIGKILL "$PYPBBS_WEB_SERVICE_NAME" || true; sleep 1; }
+  systemctl start "$PYPBBS_WEB_SERVICE_NAME"
 }
 
 enable_service() {
-  systemctl enable "$PYBULLETIN_SERVICE_NAME" >/dev/null
-  [ "${PYBULLETIN_ENABLE_WEB:-1}" = "0" ] || systemctl enable "$PYBULLETIN_WEB_SERVICE_NAME" >/dev/null
+  systemctl enable "$PYPBBS_SERVICE_NAME" >/dev/null
+  [ "${PYPBBS_ENABLE_WEB:-1}" = "0" ] || systemctl enable "$PYPBBS_WEB_SERVICE_NAME" >/dev/null
   # Core service owns the minute-level scheduler and its AX.25 router.
   # The legacy one-shot timer would start concurrent TCP-only sessions.
-  systemctl disable --now "$PYBULLETIN_FORWARD_TIMER_NAME" >/dev/null 2>&1 || true
-  systemctl enable --now "$PYBULLETIN_RETENTION_TIMER_NAME" >/dev/null
+  systemctl disable --now "$PYPBBS_FORWARD_TIMER_NAME" >/dev/null 2>&1 || true
+  systemctl enable --now "$PYPBBS_RETENTION_TIMER_NAME" >/dev/null
 }
 
 disable_service() {
-  systemctl disable "$PYBULLETIN_SERVICE_NAME"     >/dev/null 2>&1 || true
-  systemctl disable "$PYBULLETIN_WEB_SERVICE_NAME" >/dev/null 2>&1 || true
-  systemctl disable --now "$PYBULLETIN_FORWARD_TIMER_NAME"   >/dev/null 2>&1 || true
-  systemctl disable --now "$PYBULLETIN_RETENTION_TIMER_NAME" >/dev/null 2>&1 || true
+  systemctl disable "$PYPBBS_SERVICE_NAME"     >/dev/null 2>&1 || true
+  systemctl disable "$PYPBBS_WEB_SERVICE_NAME" >/dev/null 2>&1 || true
+  systemctl disable --now "$PYPBBS_FORWARD_TIMER_NAME"   >/dev/null 2>&1 || true
+  systemctl disable --now "$PYPBBS_RETENTION_TIMER_NAME" >/dev/null 2>&1 || true
 }
 
 stop_service() {
-  systemctl stop "$PYBULLETIN_SERVICE_NAME"        >/dev/null 2>&1 || true
-  systemctl stop "$PYBULLETIN_WEB_SERVICE_NAME"    >/dev/null 2>&1 || true
-  systemctl stop "$PYBULLETIN_FORWARD_TIMER_NAME"  >/dev/null 2>&1 || true
-  systemctl stop "$PYBULLETIN_RETENTION_TIMER_NAME" >/dev/null 2>&1 || true
+  systemctl stop "$PYPBBS_SERVICE_NAME"        >/dev/null 2>&1 || true
+  systemctl stop "$PYPBBS_WEB_SERVICE_NAME"    >/dev/null 2>&1 || true
+  systemctl stop "$PYPBBS_FORWARD_TIMER_NAME"  >/dev/null 2>&1 || true
+  systemctl stop "$PYPBBS_RETENTION_TIMER_NAME" >/dev/null 2>&1 || true
 }
 
 ensure_fail2ban_packages() {
@@ -429,19 +429,19 @@ ensure_fail2ban_packages() {
 install_or_refresh_fail2ban() {
   local root
   root="$(repo_root)"
-  install -d -m 0755 "$PYBULLETIN_FAIL2BAN_DIR/filter.d" "$PYBULLETIN_FAIL2BAN_DIR/jail.d"
+  install -d -m 0755 "$PYPBBS_FAIL2BAN_DIR/filter.d" "$PYPBBS_FAIL2BAN_DIR/jail.d"
   for f in \
-    filter.d/pybulletin-auth-core.conf \
-    filter.d/pybulletin-auth-web.conf \
-    jail.d/pybulletin-core.local \
-    jail.d/pybulletinweb.local
+    filter.d/pypbbs-auth-core.conf \
+    filter.d/pypbbs-auth-web.conf \
+    jail.d/pypbbs-core.local \
+    jail.d/pypbbsweb.local
   do
     install -o root -g root -m 0644 \
       "$root/deploy/fail2ban/$f" \
-      "$PYBULLETIN_FAIL2BAN_DIR/$f"
+      "$PYPBBS_FAIL2BAN_DIR/$f"
   done
-  rm -f "$PYBULLETIN_FAIL2BAN_DIR/jail.d/pybulletin-web.local"
-  cat >"$PYBULLETIN_FAIL2BAN_DIR/jail.d/pybulletin-disable-defaults.local" <<'EOF'
+  rm -f "$PYPBBS_FAIL2BAN_DIR/jail.d/pypbbs-web.local"
+  cat >"$PYPBBS_FAIL2BAN_DIR/jail.d/pypbbs-disable-defaults.local" <<'EOF'
 [sshd]
 enabled = false
 EOF
@@ -450,19 +450,19 @@ EOF
 install_or_refresh_logrotate() {
   local root
   root="$(repo_root)"
-  install -d -m 0755 "$PYBULLETIN_LOGROTATE_DIR"
+  install -d -m 0755 "$PYPBBS_LOGROTATE_DIR"
   install -o root -g root -m 0644 \
-    "$root/deploy/logrotate/pybulletin" \
-    "$PYBULLETIN_LOGROTATE_DIR/pybulletin"
+    "$root/deploy/logrotate/pypbbs" \
+    "$PYPBBS_LOGROTATE_DIR/pypbbs"
 }
 
 install_or_refresh_udev_rules() {
   local root
   root="$(repo_root)"
-  install -d -m 0755 "$PYBULLETIN_UDEV_RULES_DIR"
+  install -d -m 0755 "$PYPBBS_UDEV_RULES_DIR"
   install -o root -g root -m 0644 \
-    "$root/deploy/udev/99-pybulletin-cmedia.rules" \
-    "$PYBULLETIN_UDEV_RULES_DIR/99-pybulletin-cmedia.rules"
+    "$root/deploy/udev/99-pypbbs-cmedia.rules" \
+    "$PYPBBS_UDEV_RULES_DIR/99-pypbbs-cmedia.rules"
   if command -v udevadm >/dev/null 2>&1; then
     udevadm control --reload-rules >/dev/null 2>&1 || true
     udevadm trigger --subsystem-match=hidraw >/dev/null 2>&1 || true
@@ -479,62 +479,62 @@ apply_imported_fail2ban_badips() {
   local client="/usr/bin/fail2ban-client"
   [ -x "$client" ] || return 0
   systemctl list-unit-files fail2ban.service >/dev/null 2>&1 || return 0
-  install -d -o "$PYBULLETIN_USER" -g "$PYBULLETIN_GROUP" "$PYBULLETIN_APP_DIR/data"
+  install -d -o "$PYPBBS_USER" -g "$PYPBBS_GROUP" "$PYPBBS_APP_DIR/data"
   local tmp prev
   tmp="$(mktemp)"
-  if [ -f "$PYBULLETIN_FAIL2BAN_BADIP_LIST" ]; then
-    grep -v '^[[:space:]]*#' "$PYBULLETIN_FAIL2BAN_BADIP_LIST" | sed '/^[[:space:]]*$/d' | sort -u >"$tmp" || true
+  if [ -f "$PYPBBS_FAIL2BAN_BADIP_LIST" ]; then
+    grep -v '^[[:space:]]*#' "$PYPBBS_FAIL2BAN_BADIP_LIST" | sed '/^[[:space:]]*$/d' | sort -u >"$tmp" || true
   else
     : >"$tmp"
   fi
-  if [ -f "$PYBULLETIN_FAIL2BAN_BADIP_STATE" ]; then
+  if [ -f "$PYPBBS_FAIL2BAN_BADIP_STATE" ]; then
     prev="$(mktemp)"
-    sort -u "$PYBULLETIN_FAIL2BAN_BADIP_STATE" >"$prev"
+    sort -u "$PYPBBS_FAIL2BAN_BADIP_STATE" >"$prev"
   else
     prev="$(mktemp)"
     : >"$prev"
   fi
   for entry in $(comm -23 "$prev" "$tmp"); do
-    for jail in pybulletin-core-auth pybulletinweb-auth; do
+    for jail in pypbbs-core-auth pypbbsweb-auth; do
       "$client" set "$jail" unbanip "$entry" >/dev/null 2>&1 || true
     done
   done
   for entry in $(comm -13 "$prev" "$tmp"); do
-    for jail in pybulletin-core-auth pybulletinweb-auth; do
+    for jail in pypbbs-core-auth pypbbsweb-auth; do
       "$client" set "$jail" banip "$entry" >/dev/null 2>&1 || true
     done
   done
-  install -o "$PYBULLETIN_USER" -g "$PYBULLETIN_GROUP" -m 0640 "$tmp" "$PYBULLETIN_FAIL2BAN_BADIP_STATE"
+  install -o "$PYPBBS_USER" -g "$PYPBBS_GROUP" -m 0640 "$tmp" "$PYPBBS_FAIL2BAN_BADIP_STATE"
   rm -f "$tmp" "$prev"
 }
 
 bootstrap_sysop_account() {
   if (
-    cd "$PYBULLETIN_APP_DIR" &&
-    PYTHONPATH=src "$PYBULLETIN_PYTHON_LINK" scripts/bootstrap_sysop.py \
-      --config "$PYBULLETIN_CONFIG_DEST" \
-      --output "$PYBULLETIN_SYSOP_BOOTSTRAP_NOTE"
+    cd "$PYPBBS_APP_DIR" &&
+    PYTHONPATH=src "$PYPBBS_PYTHON_LINK" scripts/bootstrap_sysop.py \
+      --config "$PYPBBS_CONFIG_DEST" \
+      --output "$PYPBBS_SYSOP_BOOTSTRAP_NOTE"
   ); then
     ensure_runtime_ownership
-    chmod 0600 "$PYBULLETIN_SYSOP_BOOTSTRAP_NOTE" >/dev/null 2>&1 || true
-    log "SYSOP bootstrap note at $PYBULLETIN_SYSOP_BOOTSTRAP_NOTE"
+    chmod 0600 "$PYPBBS_SYSOP_BOOTSTRAP_NOTE" >/dev/null 2>&1 || true
+    log "SYSOP bootstrap note at $PYPBBS_SYSOP_BOOTSTRAP_NOTE"
   else
     die "failed to seed SYSOP bootstrap account"
   fi
 }
 
 show_sysop_bootstrap_note() {
-  [ -f "$PYBULLETIN_SYSOP_BOOTSTRAP_NOTE" ] || { log "SYSOP bootstrap note not found"; return; }
+  [ -f "$PYPBBS_SYSOP_BOOTSTRAP_NOTE" ] || { log "SYSOP bootstrap note not found"; return; }
   printf '\n'
   printf '################################################################################\n'
   printf '#  READ THIS NOW: INITIAL SYSOP CREDENTIALS ARE PRINTED BELOW                 #\n'
   printf '#  SAVE THESE CREDENTIALS BEFORE YOU LEAVE THIS INSTALLER                     #\n'
   printf '################################################################################\n\n'
   printf '========================================================================\n'
-  printf ' pyBulletin Initial System Operator Credentials\n'
+  printf ' pyPBBS Initial System Operator Credentials\n'
   printf '========================================================================\n'
-  cat "$PYBULLETIN_SYSOP_BOOTSTRAP_NOTE"
-  printf '\nBackup file: %s\n' "$PYBULLETIN_SYSOP_BOOTSTRAP_NOTE"
+  cat "$PYPBBS_SYSOP_BOOTSTRAP_NOTE"
+  printf '\nBackup file: %s\n' "$PYPBBS_SYSOP_BOOTSTRAP_NOTE"
   printf '========================================================================\n\n'
   if [ -t 0 ]; then
     local ack=""

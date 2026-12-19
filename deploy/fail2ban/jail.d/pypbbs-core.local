@@ -1,0 +1,7 @@
+[pypbbs-core-auth]
+enabled  = true
+filter   = pypbbs-auth-core
+logpath  = /var/log/pypbbs/authfail.log
+maxretry = 5
+findtime = 600
+bantime  = 3600

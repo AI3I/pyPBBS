@@ -1,0 +1,115 @@
+# pyPBBS configuration
+# Copy this file and edit for your node.
+# Local overrides go in pypbbs.local.toml (auto-created by sysop console).
+
+[node]
+node_call    = "N0BBS-1"
+node_alias   = "N0BBS"
+owner_name   = "BBS Sysop"
+qth          = "Unknown"
+node_locator = ""
+motd         = "Welcome to pyPBBS"
+branding_name = "pyPBBS"
+welcome_title = "Welcome"
+welcome_body  = ""
+login_tip     = "Type H for help, B to disconnect."
+show_status_after_login = true
+require_password        = true
+support_contact         = ""
+website_url             = ""
+# This node's position in the forwarding hierarchy, most-general first.
+# Used to decide which bulletins to accept and forward.
+# Example: ["WW", "NA", "US", "US-PA"]
+hierarchy = ["WW"]
+
+[telnet]
+host               = "0.0.0.0"
+port               = 6300
+max_clients        = 50
+idle_timeout_seconds = 1800
+max_line_length    = 256
+
+[web]
+# Sysop console — bind to 127.0.0.1 and proxy via nginx for external access
+host        = "127.0.0.1"
+port        = 8080
+
+[public_web]
+enabled    = false
+host       = "127.0.0.1"
+port       = 8081
+static_dir = ""    # leave empty to use the bundled web/public_bbs/static path
+
+[store]
+sqlite_path = "./data/pypbbs.db"
+files_path  = "./data/files"
+
+[retention]
+personal_mail_days = 30
+bulletin_days      = 14
+nts_days           = 7
+killed_days        = 1
+
+[kiss]
+transport = "disabled"   # "disabled", "kiss_serial", "kiss_tcp", or "afsk"
+
+# Serial KISS TNC — leave device empty to disable
+device = ""
+baud   = 9600
+paclen = 236      # maximum AX.25 packet payload bytes
+
+# KISS over TCP (Dire Wolf, soundmodem, etc.) — leave tcp_host empty to disable
+tcp_host = ""
+tcp_port = 8001
+default_port = 0  # Dire Wolf / KISS channel for local-originated UI frames
+
+[afsk]
+# Direct Bell 202 modem over USB soundcard / audio interface.
+# Uses userspace audio/PTT and does not require kernel AX.25 modules.
+# PTT supports no-op, serial RTS, BCM GPIO, gpiochip, or CM108/CM119 HID.
+input_device  = ""
+output_device = ""
+sample_rate   = 48000
+port          = 0
+mark_hz       = 1200
+space_hz      = 2200
+baud          = 1200
+ptt_device    = ""   # e.g. "cm108:/dev/hidraw0:3", "serial_rts:/dev/ttyUSB0", "gpio:23", or "gpiochip:/dev/gpiochip0:24"
+dcd_enabled   = true
+
+[beacon]
+enabled          = false
+text             = "pyPBBS BBS {node_call} - {version}"
+interval_seconds = 600
+port             = 0
+path             = ""   # digipeater path, e.g. "WIDE1-1"
+
+[pactor]
+# SCS PTC / Dragon HOST-mode serial support.
+# HOST frame plumbing is implemented; BBS session bridging still needs hardware validation.
+enabled = false
+device  = ""
+baud    = 115200
+paclen  = 250
+
+[rate_limit]
+max_connections_per_ip              = 5
+max_messages_per_session_per_hour   = 20
+max_message_body_bytes              = 32768   # 32 KB
+
+[forward]
+enabled = true
+allow_unknown_peers = false  # only enabled, configured neighbors may forward inbound
+
+# Forward neighbors — repeat this block for each neighbor BBS.
+# [[forward.neighbor]]
+# call       = "W3BBS-1"
+# address    = "192.168.1.10:6300"   # host:port for TCP, or AX.25 callsign for RF
+# inbound_host = "192.168.1.10"       # source IP for BPQ SIDs without a callsign
+# protocol   = "ascii"               # FBB ASCII forwarding
+# schedule   = "0 0,2,4 * * *"      # midnight, 2 a.m., 4 a.m. in schedule_timezone
+# schedule_timezone = "America/New_York"
+# reverse_poll_hours = 0             # 0 = connect only when outbound mail is pending
+# categories = ["WW", "NA", "US"]   # bulletin prefixes to exchange
+# bin_mode   = false
+# enabled    = true

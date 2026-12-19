@@ -6,21 +6,21 @@ import sqlite3
 
 import pytest
 
-from pybulletin.config import AppConfig, ForwardNeighborConfig, load_config, save_config
-from pybulletin.ax25.router import AX25Router
-from pybulletin.transport.kiss_tcp import KissTcpLink
-from pybulletin.transport.kiss import decode_stream, CMD_DATA
-from pybulletin.forward.control import request_connect, start_control_server, stop_control_server
-from pybulletin.forward.scheduler import ForwardScheduler
-from pybulletin.forward.session import ForwardSession, inbound_neighbor, _WireReader
-from pybulletin.forward.binary import encode_fa, decode_fa
-from pybulletin.forward.protocol import lzhuf_compress, lzhuf_decompress
-from pybulletin.store.models import Message, MSG_BULLETIN, MSG_PRIVATE
-from pybulletin.store.store import BBSStore
+from pypbbs.config import AppConfig, ForwardNeighborConfig, load_config, save_config
+from pypbbs.ax25.router import AX25Router
+from pypbbs.transport.kiss_tcp import KissTcpLink
+from pypbbs.transport.kiss import decode_stream, CMD_DATA
+from pypbbs.forward.control import request_connect, start_control_server, stop_control_server
+from pypbbs.forward.scheduler import ForwardScheduler
+from pypbbs.forward.session import ForwardSession, inbound_neighbor, _WireReader
+from pypbbs.forward.binary import encode_fa, decode_fa
+from pypbbs.forward.protocol import lzhuf_compress, lzhuf_decompress
+from pypbbs.store.models import Message, MSG_BULLETIN, MSG_PRIVATE
+from pypbbs.store.store import BBSStore
 
 
 def test_lzhuf_matches_linbpq_reference_vector():
-    original = b"Hello from pyBulletin\r\n"
+    original = b"Hello from pyBulletin\r\n"  # fixed LinBPQ reference vector; do not rename
     reference = bytes.fromhex(
         "17000000ea7c7f187fbd67cbfd85f9c1fe02f3806ddcc400fafeb33960"
     )
@@ -31,11 +31,11 @@ def test_lzhuf_matches_linbpq_reference_vector():
 
 
 async def test_fbb_b0_frame_roundtrip_and_checksum():
-    frame = encode_fa("Subject", "Hello from pyBulletin")
+    frame = encode_fa("Subject", "Hello from pyPBBS")
     reader = asyncio.StreamReader()
     reader.feed_data(frame)
     reader.feed_eof()
-    assert await decode_fa(reader) == ("Subject", "Hello from pyBulletin")
+    assert await decode_fa(reader) == ("Subject", "Hello from pyPBBS")
 
     damaged = frame[:-1] + bytes([frame[-1] ^ 1])
     reader = asyncio.StreamReader()
@@ -52,7 +52,7 @@ async def test_fbb_b0_frame_roundtrip_and_checksum():
 
 
 def test_bpq_tcp_credentials_config_roundtrip(tmp_path):
-    base = tmp_path / "pybulletin.toml"
+    base = tmp_path / "pypbbs.toml"
     base.write_text("", encoding="utf-8")
     cfg = AppConfig()
     cfg.forward.neighbors = [ForwardNeighborConfig(
@@ -60,7 +60,7 @@ def test_bpq_tcp_credentials_config_roundtrip(tmp_path):
         login_user="lab", login_password='pa\\ss"word',
     )]
     save_config(cfg, str(base))
-    assert (tmp_path / "pybulletin.local.toml").stat().st_mode & 0o077 == 0
+    assert (tmp_path / "pypbbs.local.toml").stat().st_mode & 0o077 == 0
     loaded = load_config(str(base))
     assert loaded.forward.neighbors[0].login_user == "lab"
     assert loaded.forward.neighbors[0].login_password == 'pa\\ss"word'
@@ -132,7 +132,7 @@ async def test_interrupted_transfer_stays_pending(tmp_path):
 
     async def interrupted(reader, writer):
         wire = _WireReader(reader)
-        writer.write(b"[B1BBB-pyBulletin1.0-FHM$]\r\n>\r\n")
+        writer.write(b"[B1BBB-pyPBBS1.0-FHM$]\r\n>\r\n")
         await writer.drain()
         await wire.readline()
         while True:
@@ -191,7 +191,7 @@ async def test_fbb_ascii_wire_transcript(tmp_path):
     try:
         assert (await asyncio.wait_for(ForwardSession(cfg, store, neighbor).run_outgoing(), 5))[0] == 1
         await asyncio.sleep(0)
-        assert transcript[0].startswith(b"[A1AAA-pyBulletin")
+        assert transcript[0].startswith(b"[A1AAA-pyPBBS")
         assert transcript[1] == f"FB B A1AAA WW WW {msg.bid} {msg.size}".encode()
         assert transcript[2] == b"F>"
         assert transcript[3:7] == [b"News", b"Line one", b"Line two", b"\x1a"]
@@ -231,7 +231,7 @@ async def test_bpq_fbbport_login_and_banner(tmp_path):
     try:
         assert await asyncio.wait_for(ForwardSession(cfg, store, neighbor).run_outgoing(), 5) == (0, 0)
         assert transcript[:2] == [b"lab", b"labpass"]
-        assert transcript[2].startswith(b"[N1CALL-pyBulletin")
+        assert transcript[2].startswith(b"[N1CALL-pyPBBS")
         assert transcript[3] == b"FF"
     finally:
         server.close()
@@ -244,7 +244,7 @@ async def test_bpq_b0_compressed_forwarding(tmp_path):
     cfg = AppConfig()
     cfg.node.node_call = "N1CALL"
     msg = Message(msg_type=MSG_BULLETIN, from_call="N1CALL", to_call="WW",
-                  at_bbs="WW", subject="BPQ live test", body="Hello from pyBulletin")
+                  at_bbs="WW", subject="BPQ live test", body="Hello from pyPBBS")
     await store.insert_message(msg)
     seen = {}
 
@@ -278,7 +278,7 @@ async def test_bpq_b0_compressed_forwarding(tmp_path):
         assert await asyncio.wait_for(ForwardSession(cfg, store, neighbor).run_outgoing(), 5) == (1, 0)
         assert b"-BFH$]" in seen["sid"]
         assert seen["proposal"].startswith(b"FA B N1CALL WW WW ")
-        assert seen["message"] == ("BPQ live test", "Hello from pyBulletin")
+        assert seen["message"] == ("BPQ live test", "Hello from pyPBBS")
         assert msg.id in await store.delivered_message_ids("N0CALL")
     finally:
         server.close()
@@ -456,7 +456,7 @@ async def test_fbb_batch_limit_and_oversize_defer(tmp_path):
     session = ForwardSession(cfg, store, neighbor)
     try:
         assert len(await session._select_outgoing()) == 5
-        from pybulletin.forward.protocol import Proposal
+        from pypbbs.forward.protocol import Proposal
         output = []
 
         async def capture(line):

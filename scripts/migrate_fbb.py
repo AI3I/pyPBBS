@@ -1,4 +1,4 @@
-"""Migrate an existing LinFBB/FBB data directory into pyBulletin.
+"""Migrate an existing LinFBB/FBB data directory into pyPBBS.
 
 Imports:
   - Messages from FBB mail/ directory
@@ -8,7 +8,7 @@ Imports:
 
 Usage::
 
-    python scripts/migrate_fbb.py --config config/pybulletin.toml --source /fbb [--dry-run]
+    python scripts/migrate_fbb.py --config config/pypbbs.toml --source /fbb [--dry-run]
 """
 from __future__ import annotations
 
@@ -19,12 +19,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from pybulletin.config import load_config
+from pypbbs.config import load_config
 
 
 async def main() -> None:
-    ap = argparse.ArgumentParser(description="Migrate FBB data to pyBulletin")
-    ap.add_argument("--config",  required=True, help="Path to pybulletin.toml")
+    ap = argparse.ArgumentParser(description="Migrate FBB data to pyPBBS")
+    ap.add_argument("--config",  required=True, help="Path to pypbbs.toml")
     ap.add_argument("--source",  required=True, help="FBB data directory (e.g. /fbb)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
@@ -59,8 +59,8 @@ async def main() -> None:
 
 async def _migrate_mail(mail_dir: Path, cfg, *, dry_run: bool) -> None:
     """Import FBB-format message files from mail_dir."""
-    from pybulletin.store.store import BBSStore
-    from pybulletin.store.models import Message, MSG_PRIVATE, MSG_BULLETIN, MSG_NTS
+    from pypbbs.store.store import BBSStore
+    from pypbbs.store.models import Message, MSG_PRIVATE, MSG_BULLETIN, MSG_NTS
 
     files = sorted(mail_dir.glob("*.txt")) + sorted(mail_dir.glob("*.msg"))
     if not files:
@@ -97,7 +97,7 @@ async def _parse_fbb_message(text: str, store) -> "Message | None":
     FBB message files have a header block followed by body text.
     Header lines: From:, To:, At:, Subject:, Date:, BID:, Type:
     """
-    from pybulletin.store.models import (
+    from pypbbs.store.models import (
         Message, MSG_PRIVATE, MSG_BULLETIN, MSG_NTS, STATUS_NEW
     )
     from datetime import datetime, timezone
@@ -149,8 +149,8 @@ async def _parse_fbb_message(text: str, store) -> "Message | None":
 
 async def _migrate_users(users_file: Path, cfg, *, dry_run: bool) -> None:
     """Import FBB users file (simple key=value format)."""
-    from pybulletin.store.store import BBSStore
-    from pybulletin.store.models import User, PRIV_USER
+    from pypbbs.store.store import BBSStore
+    from pypbbs.store.models import User, PRIV_USER
     from datetime import datetime, timezone
 
     text = users_file.read_text(encoding="ascii", errors="replace")

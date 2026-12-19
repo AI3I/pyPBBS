@@ -1,16 +1,16 @@
 # Hardware Guide
 
 This guide groups packet-radio and AllStar-style audio/modem hardware by how
-`pyBulletin` should talk to it.
+`pyPBBS` should talk to it.
 
 The key distinction is:
 
-- `afsk`: pyBulletin does Bell 202 modem work itself over a soundcard/audio path
+- `afsk`: pyPBBS does Bell 202 modem work itself over a soundcard/audio path
 - `kiss_serial` / `kiss_tcp`: an external modem or TNC already does the packet modem work
 
 ## Hardware Matrix
 
-| Family | Examples | pyBulletin mode | Audio path | PTT / control path | Notes |
+| Family | Examples | pyPBBS mode | Audio path | PTT / control path | Notes |
 |---|---|---|---|---|---|
 | CM108/CM119 USB radio interfaces | modified CM108/CM119 USB fobs, DMK `URI`, `URIx`, Repeater Builder `RIM-Lite`, Masters `RA-25/33/35/40/42`, `RA-DR1X`, Kits4Hams `DINAH`, Kits4Hams `PAUL` | recommended: `kiss_tcp` with Dire Wolf; native/lab: `afsk` | USB soundcard | Dire Wolf or `cm108:/dev/hidrawN:<pin>` | Best fit for native AFSK when the board exposes C-Media HID GPIO |
 | Generic USB soundcard interfaces | `SignaLink USB`, generic C-Media or similar USB audio dongles | `afsk` | USB soundcard | VOX, none, `serial_rts:...`, or external GPIO | Good fit when the interface is just audio and PTT is handled elsewhere |
@@ -19,7 +19,7 @@ The key distinction is:
 | Integrated Pi radio boards | Kits4Hams `SHARI`, Kits4Hams `BRIAN` | recommended: `kiss_tcp` with Dire Wolf; native/lab: `afsk` | board audio path | Dire Wolf or board-specific GPIO/control | Requires radio/audio-level tuning in addition to software setup |
 | Legacy / specialty host interfaces | Quad Radio PCI and similar host-attached radio cards | likely `afsk` | host audio / board-specific | board-specific | Mentioned for scope; not specifically validated in-tree yet |
 | USB / serial KISS TNCs | `TNC-X`, Kantronics KISS-capable units | `kiss_serial` | external modem | serial | Use when the hardware is already a modem/TNC |
-| Network or software KISS endpoints | Dire Wolf, `soundmodem`, network KISS servers | `kiss_tcp` | external modem | TCP | Not a native-AFSK case from pyBulletin’s perspective |
+| Network or software KISS endpoints | Dire Wolf, `soundmodem`, network KISS servers | `kiss_tcp` | external modem | TCP | Not a native-AFSK case from pyPBBS’s perspective |
 | Bluetooth / appliance TNCs | `Mobilinkd TNC4` and similar | usually `kiss_serial` or future Bluetooth path | external modem | KISS/Bluetooth/serial | Treat as an external TNC, not a soundcard modem |
 
 ## AFSK Device Classes
@@ -100,9 +100,9 @@ Detailed recipe:
 
 Boards like `SHARI` combine the radio and interface logic more tightly.
 
-For first deployment, use Dire Wolf as the modem and configure pyBulletin for
+For first deployment, use Dire Wolf as the modem and configure pyPBBS for
 `kiss_tcp`. Use native `afsk` only when you specifically want to validate
-pyBulletin's userspace modem path.
+pyPBBS's userspace modem path.
 
 They still belong under `afsk`, but they need extra care for:
 
@@ -178,7 +178,7 @@ For now, treat them as:
 3. Choose the input/output audio device.
 4. Choose the correct `ptt_device` selector or leave it empty for VOX.
 5. Run:
-   `pybulletin --config config/pybulletin.local.toml doctor-afsk`
+   `pypbbs --config config/pypbbs.local.toml doctor-afsk`
 6. On deployed systems, also run:
    `sudo bash deploy/doctor.sh`
 
@@ -200,6 +200,6 @@ control paths, but the following still need field hardening:
 
 ## Kernel AX.25 Note
 
-pyBulletin does not need Linux kernel `AF_AX25`, `mkiss`, or `kissattach` for
+pyPBBS does not need Linux kernel `AF_AX25`, `mkiss`, or `kissattach` for
 its supported RF paths. Use `kiss_tcp` with Dire Wolf/soundmodem, `kiss_serial`
 with an external KISS TNC, or `afsk` for the native userspace modem path.

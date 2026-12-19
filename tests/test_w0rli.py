@@ -6,11 +6,11 @@ import re
 
 import pytest
 
-from pybulletin.config import AppConfig, ForwardNeighborConfig
-from pybulletin.forward.session import ForwardSession, _WireReader
-from pybulletin.forward.w0rli import _parse_send, _routing_body, _send_command, _sid
-from pybulletin.store.models import Message, MSG_BULLETIN, MSG_PRIVATE
-from pybulletin.store.store import BBSStore
+from pypbbs.config import AppConfig, ForwardNeighborConfig
+from pypbbs.forward.session import ForwardSession, _WireReader
+from pypbbs.forward.w0rli import _parse_send, _routing_body, _send_command, _sid
+from pypbbs.store.models import Message, MSG_BULLETIN, MSG_PRIVATE
+from pypbbs.store.store import BBSStore
 
 
 async def _line(wire):
@@ -87,7 +87,7 @@ async def test_classic_outgoing_reverse_and_duplicate(tmp_path):
         answer = await _line(wire)
         seen.append(answer)
         if answer == "OK":
-            writer.write(b"Return\rR:261126/0122 2@B1BBB.PA.USA.NOAM\rHello pyBulletin\r\x1a\r")
+            writer.write(b"Return\rR:261126/0122 2@B1BBB.PA.USA.NOAM\rHello pyPBBS\r\x1a\r")
             await writer.drain()
         assert await _line(wire) == "F>"
         writer.write(b"*** DONE\r>\r")
@@ -105,7 +105,7 @@ async def test_classic_outgoing_reverse_and_duplicate(tmp_path):
         assert seen[2][0] == "Forward"
         assert re.fullmatch(r"R:\d{6}/\d{4} 1@A1AAA\n\nHello KPC", seen[2][1])
         assert [(m.bid, m.body) for m in await store.list_messages() if m.bid == "RETURN01"] == [
-            ("RETURN01", "R:261126/0122 2@B1BBB.PA.USA.NOAM\nHello pyBulletin")]
+            ("RETURN01", "R:261126/0122 2@B1BBB.PA.USA.NOAM\nHello pyPBBS")]
         assert await asyncio.wait_for(ForwardSession(cfg, store, neighbor).run_outgoing(), 5) == (0, 0)
         assert seen[-1] == "NO"
         assert len(await store.list_messages()) == 2

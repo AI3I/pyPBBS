@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from pybulletin.forward.sid import parse, generate, detect_software, SID
-from pybulletin.forward.protocol import (
+from pypbbs.forward.sid import parse, generate, detect_software, SID
+from pypbbs.forward.protocol import (
     Proposal,
     format_proposal,
     parse_proposal,
@@ -17,7 +17,7 @@ from pybulletin.forward.protocol import (
     decode_b1_block,
     _build_envelope,
 )
-from pybulletin.store.models import Message, MSG_PRIVATE, MSG_BULLETIN, STATUS_NEW
+from pypbbs.store.models import Message, MSG_PRIVATE, MSG_BULLETIN, STATUS_NEW
 
 
 # ---------------------------------------------------------------------------
@@ -52,8 +52,8 @@ def test_sid_parse_fbb():
     assert "$" in sid.flags
 
 
-def test_sid_parse_pybulletin():
-    sid = parse("[AI3I-1-pyBulletin0.1-B2FHM$]")
+def test_sid_parse_pypbbs():
+    sid = parse("[AI3I-1-pyPBBS0.1-B2FHM$]")
     assert sid is not None
     assert sid.call == "AI3I"
     assert sid.ssid == 1
@@ -116,16 +116,16 @@ def test_sid_software_family_bpq():
 
 
 def test_sid_str_roundtrip():
-    sid = SID(call="W3BBS", ssid=5, software="pyBulletin0.1", flags="B2FHM$")
+    sid = SID(call="W3BBS", ssid=5, software="pyPBBS0.1", flags="B2FHM$")
     text = str(sid)
     assert "W3BBS-5" in text
     assert "FHM$" in text
 
 
 def test_sid_str_no_ssid():
-    sid = SID(call="W3BBS", ssid=0, software="pyBulletin0.1", flags="B2FHM$")
+    sid = SID(call="W3BBS", ssid=0, software="pyPBBS0.1", flags="B2FHM$")
     text = str(sid)
-    assert "W3BBS-" not in text.replace("W3BBS-pyBulletin", "")
+    assert "W3BBS-" not in text.replace("W3BBS-pyPBBS", "")
 
 
 def test_generate_sid():
@@ -138,7 +138,7 @@ def test_generate_sid():
 def test_generate_sid_no_ssid():
     text = generate("W3BBS")
     # No ssid → no -0 suffix on call
-    assert "[W3BBS-" not in text.split("-pyBulletin")[0]
+    assert "[W3BBS-" not in text.split("-pyPBBS")[0]
 
 
 def test_detect_software_known():

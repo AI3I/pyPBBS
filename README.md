@@ -1,4 +1,4 @@
-# pyBulletin
+# pyPBBS
 
 A packet radio BBS written in Python. Supports Telnet access, AX.25/KISS TNC transport, FBB ASCII store-and-forward exchange, and a web-based sysop console.
 
@@ -28,8 +28,8 @@ A packet radio BBS written in Python. Supports Telnet access, AX.25/KISS TNC tra
 ## Installation
 
 ```bash
-git clone https://github.com/AI3I/pyBulletin.git
-cd pyBulletin
+git clone https://github.com/AI3I/pyPBBS.git
+cd pyPBBS
 python -m pip install -e .
 ```
 
@@ -64,39 +64,39 @@ sudo bash deploy/uninstall.sh
 ```
 
 `install.sh` will:
-- Create a dedicated `pybulletin` system user and group
-- Install the application tree into `/home/pybulletin/pyBulletin`
+- Create a dedicated `pypbbs` system user and group
+- Install the application tree into `/home/pypbbs/pyPBBS`
 - Install and enable systemd units:
-  - `pybulletin.service` — core BBS service (Telnet + RF + forwarding)
-  - `pybulletinweb.service` — web UI and sysop console
+  - `pypbbs.service` — core BBS service (Telnet + RF + forwarding)
+  - `pypbbsweb.service` — web UI and sysop console
   - built-in core scheduler — scheduled TCP and AX.25 forwarding
-  - `pybulletin-retention.service` / `.timer` — nightly message cleanup
-- Drop a starter config at `/home/pybulletin/pyBulletin/config/pybulletin.toml`
+  - `pypbbs-retention.service` / `.timer` — nightly message cleanup
+- Drop a starter config at `/home/pypbbs/pyPBBS/config/pypbbs.toml`
 
 ### Upgrade path
 
 For an existing install, update the checkout and run the upgrade helper:
 
 ```bash
-cd /path/to/pyBulletin
+cd /path/to/pyPBBS
 git pull --ff-only
 sudo bash deploy/upgrade.sh
 sudo bash deploy/doctor.sh
 ```
 
 `upgrade.sh` backs up the installed config under
-`/home/pybulletin/pyBulletin/config/backups/`, syncs the application tree,
+`/home/pypbbs/pyPBBS/config/backups/`, syncs the application tree,
 refreshes systemd/fail2ban/logrotate files, and restarts both services. It
-disables the legacy `pybulletin-forward.timer` because the core service runs
+disables the legacy `pypbbs-forward.timer` because the core service runs
 the forwarding scheduler. It also migrates the old hyphenated web unit name:
-`pybulletin-web.service` is
-disabled and removed, and the active web unit is `pybulletinweb.service`.
+`pypbbs-web.service` is
+disabled and removed, and the active web unit is `pypbbsweb.service`.
 
 After upgrading, check:
 
 ```bash
-systemctl status pybulletin.service
-systemctl status pybulletinweb.service
+systemctl status pypbbs.service
+systemctl status pypbbsweb.service
 curl -fsS http://127.0.0.1:8080/api/health
 ```
 
@@ -105,12 +105,12 @@ curl -fsS http://127.0.0.1:8080/api/health
 | Script | Purpose |
 |--------|---------|
 | `deploy/strings.sh` | Push `strings.toml` only — hot-reloads in about 30 seconds, no restart needed |
-| `deploy/setup-nginx.sh` | Configure nginx as a reverse proxy for `pybulletinweb.service` (`/` and `/sysop`) |
+| `deploy/setup-nginx.sh` | Configure nginx as a reverse proxy for `pypbbsweb.service` (`/` and `/sysop`) |
 | `deploy/doctor.sh` | Diagnose common configuration and permission problems |
-| `deploy/migrate.sh` | Import LinFBB/FBB data into pyBulletin |
+| `deploy/migrate.sh` | Import LinFBB/FBB data into pyPBBS |
 | `deploy/repair.sh` | Reapply packages, files, units, fail2ban/logrotate, config defaults, and service startup |
 | `deploy/fail2ban/` | fail2ban filters and jails for core and web authentication failures |
-| `deploy/logrotate/` | logrotate config for `/var/log/pybulletin/` |
+| `deploy/logrotate/` | logrotate config for `/var/log/pypbbs/` |
 | `deploy/udev/` | udev rules for C-Media CM108/CM119 HID GPIO access |
 
 See [Helper Scripts](docs/helper-scripts.md) for the full deploy, maintenance,
@@ -134,14 +134,14 @@ validation split.
 
 ```bash
 # Copy the example config and edit for your node
-cp config/pybulletin.toml config/pybulletin.local.toml
-$EDITOR config/pybulletin.local.toml
+cp config/pypbbs.toml config/pypbbs.local.toml
+$EDITOR config/pypbbs.local.toml
 
 # Run
-pybulletin --config config/pybulletin.local.toml
+pypbbs --config config/pypbbs.local.toml
 
 # Or point at the default location
-pybulletin
+pypbbs
 ```
 
 The BBS listens on:
@@ -157,15 +157,15 @@ The BBS listens on:
 
 ## Web Interfaces
 
-pyBulletin ships two browser-based interfaces served by `pybulletinweb.service`.
+pyPBBS ships two browser-based interfaces served by `pypbbsweb.service`.
 
-Operationally, `pybulletinweb.service` is just the web/API process. Manage it
+Operationally, `pypbbsweb.service` is just the web/API process. Manage it
 with normal systemd commands:
 
 ```bash
-systemctl status pybulletinweb.service
-journalctl -u pybulletinweb.service -n 100 --no-pager
-systemctl restart pybulletinweb.service
+systemctl status pypbbsweb.service
+journalctl -u pypbbsweb.service -n 100 --no-pager
+systemctl restart pypbbsweb.service
 ```
 
 It listens on `[web] host / port`, which defaults to `127.0.0.1:8080`. The
@@ -196,13 +196,13 @@ install, `deploy/install.sh` creates the initial `SYSOP` account and prints the
 generated password. It also saves the same bootstrap note at:
 
 ```bash
-/root/pybulletin-initial-sysop.txt
+/root/pypbbs-initial-sysop.txt
 ```
 
 To view it later on the node:
 
 ```bash
-sudo cat /root/pybulletin-initial-sysop.txt
+sudo cat /root/pypbbs-initial-sysop.txt
 ```
 
 After login, change the password from the sysop console. The browser receives a
@@ -277,7 +277,7 @@ Both interfaces are backed by a JSON REST API:
 
 ## Configuration
 
-`config/pybulletin.toml` is the main config file. Key sections:
+`config/pypbbs.toml` is the main config file. Key sections:
 
 ### `[node]`
 
@@ -399,11 +399,11 @@ ptt_device    = "cm108:/dev/hidraw0:3"
 Diagnostics:
 
 ```bash
-pybulletin --config config/pybulletin.local.toml doctor-afsk
-pybulletin --config config/pybulletin.local.toml doctor-rf
-pybulletin --config config/pybulletin.local.toml doctor-pactor
-pybulletin --config config/pybulletin.local.toml validate-config
-pybulletin --config config/pybulletin.local.toml test-ptt --duration 0.5
+pypbbs --config config/pypbbs.local.toml doctor-afsk
+pypbbs --config config/pypbbs.local.toml doctor-rf
+pypbbs --config config/pypbbs.local.toml doctor-pactor
+pypbbs --config config/pypbbs.local.toml validate-config
+pypbbs --config config/pypbbs.local.toml test-ptt --duration 0.5
 ```
 
 Deployment notes:
@@ -463,7 +463,7 @@ port        = 8080
 
 The sysop console uses normal user credentials. The initial `SYSOP` password is
 generated by `deploy/install.sh` and written to
-`/root/pybulletin-initial-sysop.txt`.
+`/root/pypbbs-initial-sysop.txt`.
 
 ### `[public_web]` — Public message board
 
@@ -572,7 +572,7 @@ prompt supplies a route for recipients without their own `@BBS` suffix.
 
 ## Forwarding
 
-pyBulletin supports both **outbound** (caller) and **inbound** (called) FBB ASCII
+pyPBBS supports both **outbound** (caller) and **inbound** (called) FBB ASCII
 and compressed B0 forwarding sessions. Set `protocol = "b0"` for LinBPQ's
 compressed FBB exchange. Existing `protocol = "b1"` or `"b2"` settings load
 for upgrades but use ASCII until those modes have been verified.
@@ -625,14 +625,14 @@ To rerun the isolated LinBPQ exchange and interrupted-transfer check, use
 
 ## AX.25 / KISS
 
-With a KISS TNC configured, pyBulletin accepts direct AX.25 connections in addition to Telnet. The node callsign (`node_call`) is used as the destination address. Digipeater paths are not required but are supported.
+With a KISS TNC configured, pyPBBS accepts direct AX.25 connections in addition to Telnet. The node callsign (`node_call`) is used as the destination address. Digipeater paths are not required but are supported.
 
 Tested with:
 - **Dire Wolf** (software TNC) via TCP KISS
 - **Kantronics KPC-3** and **KPC-9612** via serial KISS
 - **soundmodem** via TCP KISS
 
-pyBulletin’s AX.25 paths are userspace KISS or userspace AFSK paths. They do
+pyPBBS’s AX.25 paths are userspace KISS or userspace AFSK paths. They do
 not require Linux kernel `AF_AX25`, `mkiss`, or `kissattach`; this keeps RF
 operation viable as in-kernel amateur-radio protocol support moves out of
 mainline Linux. Native Bell 202 AFSK includes RX/TX audio and PTT support, but
@@ -670,7 +670,7 @@ Test files:
 ## Project Structure
 
 ```
-src/pybulletin/
+src/pypbbs/
   cli.py            — entry point, asyncio server setup
   config.py         — TOML config loader / dataclasses
   strings.py        — localizable string catalog
@@ -686,7 +686,7 @@ src/pybulletin/
 vendor/
   lzhuf.py          — experimental LZHUF helper (not advertised on the wire)
 config/
-  pybulletin.toml   — example configuration
+  pypbbs.toml   — example configuration
   strings.toml      — message strings (localizable)
 ```
 

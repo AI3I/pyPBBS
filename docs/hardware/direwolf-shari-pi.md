@@ -2,20 +2,20 @@
 
 This is the recommended first RF deployment path for a Raspberry Pi 3B+ with a
 Kits4Hams SHARI Pi3V / SA818 board. In this mode Dire Wolf handles the Bell 202
-modem and radio interface, while pyBulletin talks to Dire Wolf as a TCP KISS
+modem and radio interface, while pyPBBS talks to Dire Wolf as a TCP KISS
 TNC.
 
-Use this before trying pyBulletin's native `afsk` transport. It gives better
-known modem behavior and keeps pyBulletin focused on BBS, AX.25 session, and
+Use this before trying pyPBBS's native `afsk` transport. It gives better
+known modem behavior and keeps pyPBBS focused on BBS, AX.25 session, and
 forwarding logic.
 
 ## Topology
 
 ```text
-RF <-> SHARI / SA818 <-> ALSA audio + PTT <-> Dire Wolf <-> TCP KISS 8001 <-> pyBulletin
+RF <-> SHARI / SA818 <-> ALSA audio + PTT <-> Dire Wolf <-> TCP KISS 8001 <-> pyPBBS
 ```
 
-pyBulletin does not need Linux kernel AX.25, `kissattach`, or `mkiss` for this
+pyPBBS does not need Linux kernel AX.25, `kissattach`, or `mkiss` for this
 setup. It connects directly to Dire Wolf's TCP KISS listener.
 
 ## Install Packages
@@ -27,20 +27,20 @@ sudo apt-get update
 sudo apt-get install -y git python3 python3-venv python3-pip direwolf alsa-utils
 ```
 
-Install pyBulletin from a checkout:
+Install pyPBBS from a checkout:
 
 ```bash
-git clone https://github.com/AI3I/pyBulletin.git
-cd pyBulletin
+git clone https://github.com/AI3I/pyPBBS.git
+cd pyPBBS
 sudo bash deploy/install.sh
 ```
 
-The deploy script installs pyBulletin into `/home/pybulletin/pyBulletin`,
-creates the `pybulletin` user, enables `pybulletin.service` and
-`pybulletinweb.service`, and writes the initial SYSOP credential note to:
+The deploy script installs pyPBBS into `/home/pypbbs/pyPBBS`,
+creates the `pypbbs` user, enables `pypbbs.service` and
+`pypbbsweb.service`, and writes the initial SYSOP credential note to:
 
 ```bash
-/root/pybulletin-initial-sysop.txt
+/root/pypbbs-initial-sysop.txt
 ```
 
 ## Identify Audio Devices
@@ -61,7 +61,7 @@ is working.
 Create or edit the Dire Wolf config. The exact `ADEVICE` value depends on the
 audio device discovered above.
 
-Example `/home/pybulletin/direwolf.conf`:
+Example `/home/pypbbs/direwolf.conf`:
 
 ```text
 ADEVICE default
@@ -74,7 +74,7 @@ AGWPORT 0
 
 Notes:
 
-- `KISSPORT 8001` is the TCP KISS listener pyBulletin will use.
+- `KISSPORT 8001` is the TCP KISS listener pyPBBS will use.
 - `AGWPORT 0` disables the AGW listener when it is not needed.
 - Replace `N0BBS-1` with the BBS node callsign.
 - SHARI/SA818 performance depends heavily on audio level and deviation.
@@ -82,7 +82,7 @@ Notes:
 Run Dire Wolf manually first:
 
 ```bash
-sudo -u pybulletin direwolf -c /home/pybulletin/direwolf.conf -t 0
+sudo -u pypbbs direwolf -c /home/pypbbs/direwolf.conf -t 0
 ```
 
 In another shell, confirm the KISS port is listening:
@@ -97,16 +97,16 @@ Create `/etc/systemd/system/direwolf.service`:
 
 ```ini
 [Unit]
-Description=Dire Wolf software TNC for pyBulletin
+Description=Dire Wolf software TNC for pyPBBS
 After=sound.target network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=pybulletin
-Group=pybulletin
-WorkingDirectory=/home/pybulletin
-ExecStart=/usr/bin/direwolf -c /home/pybulletin/direwolf.conf -t 0
+User=pypbbs
+Group=pypbbs
+WorkingDirectory=/home/pypbbs
+ExecStart=/usr/bin/direwolf -c /home/pypbbs/direwolf.conf -t 0
 Restart=on-failure
 RestartSec=3
 
@@ -122,9 +122,9 @@ sudo systemctl enable --now direwolf.service
 sudo systemctl status direwolf.service
 ```
 
-## Configure pyBulletin For Dire Wolf
+## Configure pyPBBS For Dire Wolf
 
-Edit `/home/pybulletin/pyBulletin/config/pybulletin.toml`:
+Edit `/home/pypbbs/pyPBBS/config/pypbbs.toml`:
 
 ```toml
 [node]
@@ -137,11 +137,11 @@ tcp_port  = 8001
 paclen    = 236
 ```
 
-Make sure `direwolf.service` starts before the pyBulletin core service. Add a
+Make sure `direwolf.service` starts before the pyPBBS core service. Add a
 systemd drop-in:
 
 ```bash
-sudo systemctl edit pybulletin.service
+sudo systemctl edit pypbbs.service
 ```
 
 Use:
@@ -156,25 +156,25 @@ Then restart:
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl restart direwolf.service pybulletin.service pybulletinweb.service
+sudo systemctl restart direwolf.service pypbbs.service pypbbsweb.service
 ```
 
 ## Validate
 
-Run pyBulletin's deployment and RF checks:
+Run pyPBBS's deployment and RF checks:
 
 ```bash
-sudo bash /home/pybulletin/pyBulletin/deploy/doctor.sh
-sudo -u pybulletin /usr/local/bin/pybulletin-python \
-  -m pybulletin.cli \
-  --config /home/pybulletin/pyBulletin/config/pybulletin.toml \
+sudo bash /home/pypbbs/pyPBBS/deploy/doctor.sh
+sudo -u pypbbs /usr/local/bin/pypbbs-python \
+  -m pypbbs.cli \
+  --config /home/pypbbs/pyPBBS/config/pypbbs.toml \
   doctor-rf
 ```
 
 Expected high-level results:
 
-- `pybulletin.service` is active.
-- `pybulletinweb.service` is active.
+- `pypbbs.service` is active.
+- `pypbbsweb.service` is active.
 - `direwolf.service` is active.
 - `kiss_tcp` points to `127.0.0.1:8001`.
 - Kernel AX.25 may be unavailable; that is acceptable for this setup.
@@ -189,14 +189,14 @@ Expected defaults:
 
 | Port | Owner | Purpose |
 |------|-------|---------|
-| `6300` | `pybulletin.service` | BBS Telnet |
-| `6301` | `pybulletin.service` | B2F forward listener |
+| `6300` | `pypbbs.service` | BBS Telnet |
+| `6301` | `pypbbs.service` | B2F forward listener |
 | `8001` | `direwolf.service` | TCP KISS |
-| `8080` | `pybulletinweb.service` | Web/sysop/API, loopback by default |
+| `8080` | `pypbbsweb.service` | Web/sysop/API, loopback by default |
 
 ## Sysop Web Console
 
-The sysop console is served by `pybulletinweb.service` at:
+The sysop console is served by `pypbbsweb.service` at:
 
 ```text
 http://127.0.0.1:8080/sysop
@@ -205,14 +205,14 @@ http://127.0.0.1:8080/sysop
 On a headless Pi, proxy it with nginx:
 
 ```bash
-cd /home/pybulletin/pyBulletin
+cd /home/pypbbs/pyPBBS
 sudo bash deploy/setup-nginx.sh --domain bbs.example.net --email admin@example.net
 ```
 
 Log in with callsign `SYSOP` and the generated password from:
 
 ```bash
-sudo cat /root/pybulletin-initial-sysop.txt
+sudo cat /root/pypbbs-initial-sysop.txt
 ```
 
 ## Common Failures
@@ -237,21 +237,21 @@ Check ALSA devices and service permissions:
 ```bash
 arecord -l
 aplay -l
-id pybulletin
+id pypbbs
 journalctl -u direwolf.service -n 100 --no-pager
 ```
 
-The `pybulletin` user should be in the `audio` group after deploy.
+The `pypbbs` user should be in the `audio` group after deploy.
 
 ### RF decodes but transmit does not work
 
 This is usually PTT, TX audio level, or SA818 deviation/filtering. Validate with
-Dire Wolf alone before changing pyBulletin. pyBulletin only sees the KISS side
+Dire Wolf alone before changing pyPBBS. pyPBBS only sees the KISS side
 of the link in this mode.
 
 ### Web works locally but not from another machine
 
-`pybulletinweb.service` intentionally binds to loopback by default. Use nginx or
+`pypbbsweb.service` intentionally binds to loopback by default. Use nginx or
 an SSH tunnel for remote access instead of changing `[web].host` to `0.0.0.0`
 unless the network is otherwise protected.
 

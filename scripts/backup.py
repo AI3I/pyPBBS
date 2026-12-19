@@ -5,7 +5,7 @@ Safe to run while the BBS is live — no locking of the main file.
 
 Usage::
 
-    python scripts/backup.py --config config/pybulletin.toml [--dest /path/to/backups]
+    python scripts/backup.py --config config/pypbbs.toml [--dest /path/to/backups]
 """
 from __future__ import annotations
 
@@ -17,11 +17,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from pybulletin.config import load_config
+from pypbbs.config import load_config
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="pyBulletin database backup")
+    ap = argparse.ArgumentParser(description="pyPBBS database backup")
     ap.add_argument("--config", required=True)
     ap.add_argument(
         "--dest",

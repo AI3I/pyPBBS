@@ -2,7 +2,7 @@
 # Disposable, TCP-only LinBPQ node for local forwarding experiments.
 set -euo pipefail
 
-lab_dir="${LINBPQ_LAB_DIR:-/tmp/pybulletin-linbpq-lab}"
+lab_dir="${LINBPQ_LAB_DIR:-/tmp/pypbbs-linbpq-lab}"
 action="${1:-setup}"
 
 if [[ "$action" == setup ]]; then

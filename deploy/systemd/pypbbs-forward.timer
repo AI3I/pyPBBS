@@ -1,0 +1,13 @@
+[Unit]
+Description=pyPBBS forwarding scheduler
+After=pypbbs.service
+
+[Timer]
+# Default: attempt forwarding every 30 minutes.
+# Individual neighbor schedules are evaluated inside the forward run.
+OnBootSec=5min
+OnUnitActiveSec=30min
+Unit=pypbbs-forward.service
+
+[Install]
+WantedBy=timers.target

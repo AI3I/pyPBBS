@@ -1,8 +1,8 @@
 """Forward schedules must be precise and reject unsafe expressions."""
 from datetime import datetime, timezone
 
-from pybulletin.config import load_config
-from pybulletin.forward.cron import matches, next_run_minutes, valid, valid_timezone
+from pypbbs.config import load_config
+from pypbbs.forward.cron import matches, next_run_minutes, valid, valid_timezone
 
 
 def test_forward_schedule_matches_only_its_window():
@@ -30,7 +30,7 @@ def test_schedule_timezone_uses_local_clock_across_dst():
 
 
 def test_new_neighbor_uses_overnight_eastern_but_legacy_cron_stays_utc(tmp_path):
-    path = tmp_path / "pybulletin.toml"
+    path = tmp_path / "pypbbs.toml"
     path.write_text('[[forward.neighbor]]\ncall = "W3BBS"\naddress = "W3BBS"\n')
     fresh = load_config(str(path)).forward.neighbors[0]
     assert (fresh.schedule, fresh.schedule_timezone) == (

@@ -18,11 +18,11 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from pybulletin.config import AppConfig, ForwardNeighborConfig
-from pybulletin.forward.binary import encode_fa
-from pybulletin.forward.session import ForwardSession
-from pybulletin.store.models import Message, MSG_BULLETIN
-from pybulletin.store.store import BBSStore
+from pypbbs.config import AppConfig, ForwardNeighborConfig
+from pypbbs.forward.binary import encode_fa
+from pypbbs.forward.session import ForwardSession
+from pypbbs.store.models import Message, MSG_BULLETIN
+from pypbbs.store.store import BBSStore
 
 
 BPQ_CFG = """SIMPLE
@@ -118,7 +118,7 @@ def _bpq_message_bodies(lab: Path) -> list[bytes]:
 
 
 async def _run(binary: Path) -> None:
-    with tempfile.TemporaryDirectory(prefix="pybulletin-linbpq-") as root:
+    with tempfile.TemporaryDirectory(prefix="pypbbs-linbpq-") as root:
         lab = Path(root)
         (lab / "bpq32.cfg").write_text(BPQ_CFG, encoding="ascii")
         mail_fixture = Path(__file__).resolve().parents[1] / "tests/fixtures/linbpq/linmail.cfg"
@@ -136,7 +136,7 @@ async def _run(binary: Path) -> None:
                     login_user="lab", login_password="labpass", protocol="b0",
                 )
                 cfg.forward.neighbors = [neighbor]
-                store = BBSStore(str(lab / "pybulletin.db"))
+                store = BBSStore(str(lab / "pypbbs.db"))
                 try:
                     bulletin = Message(msg_type=MSG_BULLETIN, from_call="N1CALL",
                                        to_call="WW", at_bbs="WW", subject="Interop B0",

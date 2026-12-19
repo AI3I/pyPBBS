@@ -1,4 +1,4 @@
-"""Shared fixtures for pyBulletin tests."""
+"""Shared fixtures for pyPBBS tests."""
 from __future__ import annotations
 
 import asyncio
@@ -8,10 +8,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from pybulletin.store.store import BBSStore
-from pybulletin.store.models import User, PRIV_SYSOP, PRIV_USER
-from pybulletin.strings import StringCatalog
-from pybulletin.config import load_config
+from pypbbs.store.store import BBSStore
+from pypbbs.store.models import User, PRIV_SYSOP, PRIV_USER
+from pypbbs.strings import StringCatalog
+from pypbbs.config import load_config
 
 
 # ---------------------------------------------------------------------------
@@ -32,11 +32,11 @@ async def store() -> BBSStore:
 @pytest.fixture
 def cfg():
     import tempfile, os, pathlib
-    src = pathlib.Path("config/pybulletin.toml")
+    src = pathlib.Path("config/pypbbs.toml")
     if src.exists():
         return load_config(str(src))
     # Build a minimal in-memory config
-    from pybulletin.config import AppConfig
+    from pypbbs.config import AppConfig
     return AppConfig()
 
 

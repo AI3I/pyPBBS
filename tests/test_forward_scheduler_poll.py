@@ -5,9 +5,9 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from pybulletin.config import AppConfig, ForwardNeighborConfig
-from pybulletin.forward.scheduler import ForwardScheduler
-from pybulletin.store.models import ForwardNeighbor, Message
+from pypbbs.config import AppConfig, ForwardNeighborConfig
+from pypbbs.forward.scheduler import ForwardScheduler
+from pypbbs.store.models import ForwardNeighbor, Message
 
 
 @pytest.mark.asyncio
@@ -22,7 +22,7 @@ async def test_schedule_skips_empty_peer_but_connects_for_queued_mail(store, mon
             calls.append(self.neighbor.call)
             return 0, 0
 
-    monkeypatch.setattr("pybulletin.forward.scheduler.ForwardSession", FakeSession)
+    monkeypatch.setattr("pypbbs.forward.scheduler.ForwardSession", FakeSession)
     cfg = AppConfig()
     cfg.node.node_call = "N0TEST"
     cfg.forward.neighbors = [ForwardNeighborConfig(
@@ -49,7 +49,7 @@ async def test_reverse_poll_interval_and_manual_connect(store, monkeypatch):
             calls.append(self.neighbor.call)
             return 0, 0
 
-    monkeypatch.setattr("pybulletin.forward.scheduler.ForwardSession", FakeSession)
+    monkeypatch.setattr("pypbbs.forward.scheduler.ForwardSession", FakeSession)
     cfg = AppConfig()
     cfg.node.node_call = "N0TEST"
     cfg.forward.neighbors = [ForwardNeighborConfig(

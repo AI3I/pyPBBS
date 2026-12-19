@@ -8,12 +8,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from pybulletin.config import load_config
-from pybulletin.store.store import BBSStore
+from pypbbs.config import load_config
+from pypbbs.store.store import BBSStore
 
 
 async def main() -> None:
-    ap = argparse.ArgumentParser(description="pyBulletin message retention cleanup")
+    ap = argparse.ArgumentParser(description="pyPBBS message retention cleanup")
     ap.add_argument("--config", required=True)
     args = ap.parse_args()
 

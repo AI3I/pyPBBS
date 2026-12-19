@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from pybulletin.command.engine import CommandEngine
-from pybulletin.store.models import (
+from pypbbs.command.engine import CommandEngine
+from pypbbs.store.models import (
     Message, WPEntry,
     MSG_PRIVATE, MSG_BULLETIN, MSG_NTS,
     STATUS_NEW, STATUS_KILLED, STATUS_HELD,
@@ -506,7 +506,7 @@ async def test_wps_no_args_shows_usage(fake_session):
 
 
 async def test_wps_finds_by_call(fake_session, store):
-    from pybulletin.store.models import WPEntry
+    from pypbbs.store.models import WPEntry
     await store.upsert_wp_entry(WPEntry(call="W1FIND", name="Alice"))
     out = await _dispatch(fake_session, "WS W1FIND")
     assert "W1FIND" in out
@@ -649,7 +649,7 @@ async def test_info_no_args(fake_session):
 
 
 async def test_info_with_call(fake_session, store):
-    from pybulletin.store.models import WPEntry
+    from pypbbs.store.models import WPEntry
     await store.upsert_wp_entry(WPEntry(call="W1LOOK", home_bbs="W3BBS", name="Look Me Up"))
     out = await _dispatch(fake_session, "I W1LOOK")
     assert "W1LOOK" in out
@@ -661,7 +661,7 @@ async def test_info_unknown_call(fake_session):
 
 
 async def test_ie_updates_visible_local_profile_and_wp(sysop_session, store):
-    from pybulletin.store.models import WPEntry
+    from pypbbs.store.models import WPEntry
     await store.record_login("W1LOOK", "peer")
     await store.upsert_wp_entry(WPEntry(call="W1LOOK", name="Old", home_bbs="W3OLD"))
     sysop_session.push_input("New Name", "W3NEW", "FN00FS", "Ford City, PA", "16226")
@@ -680,7 +680,7 @@ async def test_ie_updates_visible_local_profile_and_wp(sysop_session, store):
 
 
 async def test_ie_blank_entries_do_not_touch_wp_timestamp(sysop_session, store):
-    from pybulletin.store.models import WPEntry
+    from pypbbs.store.models import WPEntry
     old = datetime(2026, 4, 6, tzinfo=timezone.utc)
     await store.upsert_wp_entry(WPEntry(
         call="W1LOOK", name="Old", home_bbs="W3OLD", source_bbs="W3OLD", updated_at=old,
@@ -694,7 +694,7 @@ async def test_ie_blank_entries_do_not_touch_wp_timestamp(sysop_session, store):
 
 
 async def test_ie_cancel_and_clear(sysop_session, store):
-    from pybulletin.store.models import WPEntry
+    from pypbbs.store.models import WPEntry
     await store.upsert_wp_entry(WPEntry(call="W1LOOK", name="Old", home_bbs="W3OLD"))
     sysop_session.push_input("New", "/AB")
     assert "cancelled" in await _dispatch(sysop_session, "IE W1LOOK")
@@ -718,7 +718,7 @@ async def test_ie_creates_wp_without_creating_user(sysop_session, store):
     ("N" * 41, "W3BBS", "FN00", "", ""),
 ])
 async def test_ie_rejects_invalid_fields_without_partial_edit(sysop_session, store, inputs):
-    from pybulletin.store.models import WPEntry
+    from pypbbs.store.models import WPEntry
     await store.record_login("W1LOOK", "peer")
     await store.upsert_wp_entry(WPEntry(call="W1LOOK", name="Old", home_bbs="W3OLD"))
     sysop_session.push_input(*inputs)

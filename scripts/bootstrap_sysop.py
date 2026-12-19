@@ -13,15 +13,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from pybulletin.auth import generate_sysop_password, hash_password
-from pybulletin.config import load_config
-from pybulletin.store.models import User, PRIV_SYSOP
-from pybulletin.store.store import BBSStore
+from pypbbs.auth import generate_sysop_password, hash_password
+from pypbbs.config import load_config
+from pypbbs.store.models import User, PRIV_SYSOP
+from pypbbs.store.store import BBSStore
 
 
 async def main() -> None:
-    ap = argparse.ArgumentParser(description="Bootstrap pyBulletin SYSOP account")
-    ap.add_argument("--config", required=True, help="Path to pybulletin.toml")
+    ap = argparse.ArgumentParser(description="Bootstrap pyPBBS SYSOP account")
+    ap.add_argument("--config", required=True, help="Path to pypbbs.toml")
     ap.add_argument("--output", required=True, help="Path to write credentials note")
     args = ap.parse_args()
 
@@ -56,7 +56,7 @@ async def main() -> None:
 def _write_note(path: str, call: str, password: str, cfg) -> None:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     content = (
-        f"pyBulletin Initial System Operator Credentials\n"
+        f"pyPBBS Initial System Operator Credentials\n"
         f"Generated: {now}\n"
         f"\n"
         f"  Node      : {cfg.node.node_call}\n"

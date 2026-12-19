@@ -1,0 +1,19 @@
+[Unit]
+Description=pyPBBS BBS core service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pypbbs
+Group=pypbbs
+WorkingDirectory=/home/pypbbs/pyPBBS
+Environment=PYTHONPATH=src
+ExecStart=/usr/local/bin/pypbbs-python -m pypbbs.cli --config config/pypbbs.toml serve-core
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=45
+
+[Install]
+WantedBy=multi-user.target

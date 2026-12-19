@@ -6,13 +6,13 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from pybulletin.ax25.frame import (
+from pypbbs.ax25.frame import (
     AX25Address, AX25Frame, FrameType,
     PID_NO_L3, _CTRL_UI, _CTRL_SABM, _CTRL_UA, _CTRL_DISC, _CTRL_DM,
 )
-from pybulletin.ax25.connection import AX25Connection, ConnState
-from pybulletin.ax25.router import AX25Router
-from pybulletin.transport.kiss import encode, decode_stream, encode_cmd
+from pypbbs.ax25.connection import AX25Connection, ConnState
+from pypbbs.ax25.router import AX25Router
+from pypbbs.transport.kiss import encode, decode_stream, encode_cmd
 
 
 async def test_router_outbound_connection_uses_default_port(cfg, store, strings):

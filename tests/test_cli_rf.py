@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from pybulletin.config import AppConfig
-from pybulletin.cli import _config_issues, _rf_diagnostics
+from pypbbs.config import AppConfig
+from pypbbs.cli import _config_issues, _rf_diagnostics
 
 
 def _cfg_with_transport(transport: str) -> AppConfig:
