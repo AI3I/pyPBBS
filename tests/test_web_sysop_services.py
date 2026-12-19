@@ -10,14 +10,14 @@ import pytest
 from pypbbs import sysop_control
 from pypbbs.auth import hash_password
 from pypbbs.config import load_config, update_config
-from pypbbs.store.models import Message, PRIV_SYSOP, STATUS_HELD, STATUS_KILLED, STATUS_NEW, User
+from pypbbs.store.models import Message, MSG_BULLETIN, PRIV_SYSOP, PRIV_USER, STATUS_HELD, STATUS_KILLED, STATUS_NEW, User
 from pypbbs.web.app import WebApp
 from pypbbs.web.server import HTTPRequest
 
 
-def _request(method: str, path: str, token: str = "", body: dict | None = None):
+def _request(method: str, path: str, token: str = "", body: dict | None = None, query: str = ""):
     return HTTPRequest(
-        method=method, path=path, query="",
+        method=method, path=path, query=query,
         headers={"authorization": f"Bearer {token}"} if token else {},
         body=json.dumps(body).encode() if body is not None else b"",
     )
@@ -29,6 +29,53 @@ def configured_app(tmp_path, store, monkeypatch):
     base.write_text("[node]\nnode_call = 'N0TEST'\n", encoding="utf-8")
     monkeypatch.setattr(sysop_control, "restart_core_later", AsyncMock())
     return WebApp(load_config(str(base)), store), base
+
+
+@pytest.mark.asyncio
+async def test_rf_created_account_needs_password_for_web(configured_app, store):
+    app, _ = configured_app
+    await store.record_login("N3ABC", "ax25")
+    denied = await app.handle_request(_request(
+        "POST", "/api/auth/login", body={"call": "N3ABC", "password": ""},
+    ))
+    assert denied.status == 401
+    user = await store.get_user("N3ABC")
+    user.password_hash = hash_password("secret123")
+    await store.upsert_user(user)
+    allowed = await app.handle_request(_request(
+        "POST", "/api/auth/login", body={"call": "N3ABC", "password": "secret123"},
+    ))
+    assert allowed.status == 200
+
+
+@pytest.mark.asyncio
+async def test_account_change_revokes_existing_sessions(configured_app, store):
+    app, _ = configured_app
+    await store.upsert_user(User(call="N3ABC", privilege=PRIV_SYSOP,
+                                 password_hash=hash_password("secret123")))
+    admin = await app._sessions.create("N0SYS", PRIV_SYSOP)
+    old = await app._sessions.create("N3ABC", PRIV_SYSOP)
+    response = await app.handle_request(_request(
+        "POST", "/api/users/N3ABC/privilege", admin.token,
+        {"privilege": PRIV_USER},
+    ))
+    assert response.status == 200
+    assert await app._sessions.get(old.token) is None
+
+
+@pytest.mark.asyncio
+async def test_private_message_subjects_are_hidden_from_other_users(configured_app, store):
+    app, _ = configured_app
+    bulletin_id = await store.insert_message(Message(from_call="N0SYS", to_call="ALL",
+                                                      subject="Public bulletin", msg_type=MSG_BULLETIN))
+    msg_id = await store.insert_message(Message(from_call="N3ABC", to_call="W1AW",
+                                                 subject="Private subject"))
+    stranger = await app._sessions.create("K3XYZ", PRIV_USER)
+    recipient = await app._sessions.create("W1AW", PRIV_USER)
+    hidden = await app.handle_request(_request("GET", "/api/messages", stranger.token, query="limit=1"))
+    visible = await app.handle_request(_request("GET", "/api/messages", recipient.token))
+    assert [item["id"] for item in json.loads(hidden.body)] == [bulletin_id]
+    assert [item["id"] for item in json.loads(visible.body)] == [msg_id, bulletin_id]
 
 
 @pytest.mark.asyncio

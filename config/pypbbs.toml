@@ -5,7 +5,7 @@
 [node]
 node_call    = "N0BBS-1"
 node_alias   = "N0BBS"
-owner_name   = "BBS Sysop"
+owner_name   = "BBS SysOp"
 qth          = "Unknown"
 node_locator = ""
 motd         = "Welcome to pyPBBS"

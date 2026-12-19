@@ -118,4 +118,4 @@ async def test_full_help_shows_sys_to_listed_rf_call(sysop_session, cfg):
     sysop_session.clear_output()
     await CommandEngine(sysop_session)._cmd_help("?")
     out = sysop_session.output()
-    assert "SYS    RF sysop challenge" in out and "SH/SR" not in out
+    assert "SYS    RF SysOp challenge" in out and "SH/SR" not in out

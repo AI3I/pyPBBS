@@ -30,7 +30,7 @@ def _build_parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="command")
     sub.add_parser("serve",      help="Start all services in one process (recommended)")
     sub.add_parser("serve-core", help="Start the core BBS service only (telnet + transports)")
-    sub.add_parser("serve-web",  help="Start the web service only (public UI + sysop console)")
+    sub.add_parser("serve-web",  help="Start the web service only (public UI + SysOp console)")
     sub.add_parser("run-forward",   help="Run one forwarding cycle and exit")
     sub.add_parser("run-retention", help="Run message retention cleanup and exit")
     sub.add_parser("doctor",     help="Print deployment health summary")
@@ -52,6 +52,7 @@ async def _serve_core(config_path: str) -> None:
     from .transport.telnet import TelnetServer
     from .activity import ACTIVITY
     from .transport.kiss_tcp import KissTcpLink
+    from .direwolf import kiss_param_frames
     from .transport.kiss_serial import KissSerialLink
     from .transport.afsk import AfskBell202Link
     from .transport.conference import ConferenceHubManager
@@ -191,7 +192,10 @@ async def _serve_core(config_path: str) -> None:
         if kiss.init_cmds:
             LOG.info("serve-core: TNC init sequence: %s", kiss.init_cmds)
     elif transport == "kiss_tcp":
-        ax25_link = KissTcpLink(kiss.tcp_host, kiss.tcp_port, router)
+        ax25_link = KissTcpLink(
+            kiss.tcp_host, kiss.tcp_port, router,
+            on_connect_bytes=lambda: kiss_param_frames(kiss, kiss.default_port),
+        )
         ax25_link.start()
         LOG.info("serve-core: KISS TCP → %s:%d", kiss.tcp_host, kiss.tcp_port)
     elif transport == "disabled":
@@ -559,6 +563,7 @@ async def _serve(config_path: str) -> None:
     from .transport.telnet import TelnetServer
     from .activity import ACTIVITY
     from .transport.kiss_tcp import KissTcpLink
+    from .direwolf import kiss_param_frames
     from .transport.kiss_serial import KissSerialLink
     from .transport.afsk import AfskBell202Link
     from .transport.conference import ConferenceHubManager
@@ -719,7 +724,10 @@ async def _serve(config_path: str) -> None:
         ax25_link.start()
         LOG.info("serve: KISS serial on %s at %d baud", kiss.device, kiss.baud)
     elif transport == "kiss_tcp":
-        ax25_link = KissTcpLink(kiss.tcp_host, kiss.tcp_port, router)
+        ax25_link = KissTcpLink(
+            kiss.tcp_host, kiss.tcp_port, router,
+            on_connect_bytes=lambda: kiss_param_frames(kiss, kiss.default_port),
+        )
         ax25_link.start()
         LOG.info("serve: KISS TCP → %s:%d", kiss.tcp_host, kiss.tcp_port)
     elif transport == "disabled":

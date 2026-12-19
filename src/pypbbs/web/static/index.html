@@ -4,215 +4,196 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pyPBBS</title>
+<script>(function(){var t=localStorage.getItem("pb_theme");if(t)document.documentElement.setAttribute("data-theme",t);})();</script>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="public.css">
 </head>
-<body>
+<body class="public-app">
+<div id="app">
 
-<nav id="nav">
-  <span class="nav-brand">py<span>PBBS</span></span>
-  <div class="nav-links" id="nav-links" style="display:none">
-    <button onclick="showView('messages')"   id="nav-messages">Messages</button>
-    <button onclick="showView('compose')"    id="nav-compose">Compose</button>
-    <button onclick="showView('conference')" id="nav-conference">Conference</button>
-    <button onclick="showView('wp')"         id="nav-wp">White Pages</button>
-    <button onclick="showView('profile')"    id="nav-profile">Profile</button>
-  </div>
-  <div class="nav-right">
-    <div class="ws-indicator" id="ws-indicator">
-      <span class="dot dot-gray" id="ws-dot"></span>
-      <span id="ws-label">offline</span>
+<!-- ============================================================ HEADER -->
+<header id="header">
+  <div id="header-left">
+    <h1>&#128225; <span id="hdr-node"></span> <span id="hdr-brand">pyPBBS</span></h1>
+    <div class="header-meta">
+      <span class="status-chip" id="chip-telnet" title="Telnet ports this BBS answers on.">Telnet</span>
+      <span class="status-chip ok" id="chip-rf" hidden title="This BBS also answers on packet radio.">RF</span>
     </div>
-    <span class="callsign-badge" id="call-badge" style="display:none"></span>
-    <button class="btn btn-ghost btn-sm" id="logout-btn" onclick="logout()" style="display:none">Logout</button>
-    <button class="theme-btn" onclick="toggleTheme()">◑</button>
   </div>
-</nav>
+  <div id="header-right">
+    <span id="hdr-user" class="hdr-user" hidden></span>
+    <div class="live-pill dead" id="live-pill" title="Live updates (new mail, conference) from the BBS."><span id="live-dot"></span><span class="sp-value" id="live-label">OFFLINE</span></div>
+  </div>
+</header>
 
-<main>
+<div class="content">
 
-<!-- LOGIN -->
-<div class="view active" id="view-login">
-  <section class="panel gate">
-    <header>
-      <div>
-        <h2>pyPBBS</h2>
-        <div class="subtle">You must have an account on this node to sign in.</div>
+  <!-- ============================================================ LEFT: messages, or the welcome text when signed out -->
+  <main class="main" id="main">
+    <section id="guest-main" class="guest-main">
+      <h2 id="welcome-title">Welcome</h2>
+      <div id="welcome-body" class="welcome-body"></div>
+      <h3 class="detail-h3">Connecting</h3>
+      <ul class="connect-list" id="connect-list"></ul>
+      <div id="motd-wrap" hidden>
+        <h3 class="detail-h3">Message of the day</h3>
+        <pre id="motd-text" class="motd"></pre>
       </div>
-    </header>
-    <div class="body">
-      <div class="form-row-inline">
+    </section>
+
+    <section id="mail-main" hidden>
+      <div class="feed-bar">
+        <input type="search" class="search-box" id="msg-search" placeholder="Search call or subject…" title="Show only messages whose callsigns or subject contain this text.">
+        <div class="chips" id="msg-filters">
+          <button class="chip active" data-filter="all" title="Your mail and every bulletin on this BBS.">All</button>
+          <button class="chip" data-filter="mine" title="Only messages addressed to you.">For me</button>
+          <button class="chip" data-filter="new" title="Only messages not read yet.">Unread</button>
+          <button class="chip" data-filter="B" title="Bulletins to everyone in an area.">Bulletins</button>
+          <button class="chip" data-filter="T" title="National Traffic System messages.">NTS</button>
+        </div>
+        <button class="tool-btn compose-btn" onclick="showCompose()" title="Write a private message, bulletin or NTS message.">+ Compose</button>
+      </div>
+      <div class="feed-list" id="msg-list"><div class="feed-empty">Loading…</div></div>
+      <div class="feed-foot"><span id="msg-count"></span><span>Click a message to read it</span></div>
+    </section>
+  </main>
+
+  <!-- ============================================================ RIGHT: one panel that swaps -->
+  <aside class="side">
+    <div class="detail" id="detail">
+
+      <!-- signed out -->
+      <section id="pane-login" class="pane">
+        <div class="ov-title">Sign in</div>
+        <p class="pane-note">Use the callsign and password of your account on this BBS, the same as on Telnet.</p>
         <div class="form-row">
           <label for="login-call">Callsign</label>
-          <input id="login-call" type="text" autocomplete="username"
-                 style="text-transform:uppercase" onkeydown="if(event.key==='Enter')login()">
+          <input id="login-call" type="text" autocomplete="username" style="text-transform:uppercase" onkeydown="if(event.key==='Enter')login()">
         </div>
         <div class="form-row">
           <label for="login-pass">Password</label>
-          <input id="login-pass" type="password" autocomplete="current-password"
-                 onkeydown="if(event.key==='Enter')login()">
+          <input id="login-pass" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
         </div>
-      </div>
-      <div class="actions">
-        <button onclick="login()">Connect</button>
-      </div>
-      <div class="statusline error hidden" id="login-error"></div>
+        <div class="pane-actions"><button class="btn btn-primary" onclick="login()">Sign In</button></div>
+        <div class="statusline error hidden" id="login-error"></div>
+      </section>
+
+      <!-- signed in: overview -->
+      <section id="pane-overview" class="pane" hidden>
+        <div class="ov-title">Your mailbox · click any message to read it</div>
+        <div class="ov-grid" id="ov-grid"></div>
+
+        <h3 class="detail-h3">Conference</h3>
+        <div id="conf-rooms" class="conf-rooms"></div>
+        <div class="inline-form">
+          <input type="text" id="conf-room" placeholder="CONF" style="text-transform:uppercase" onkeydown="if(event.key==='Enter')confJoin()" title="Room to join. CONF is the main room.">
+          <button class="tool-btn" onclick="confJoin()" title="Join the room and chat live with other users.">Join</button>
+        </div>
+
+        <h3 class="detail-h3">White Pages</h3>
+        <div class="inline-form">
+          <input type="search" id="wp-search" placeholder="Callsign…" style="text-transform:uppercase" onkeydown="if(event.key==='Enter')wpLookup()" title="Look up a station's name and home BBS.">
+          <button class="tool-btn" onclick="wpLookup()">Look up</button>
+        </div>
+        <div id="wp-result" class="wp-result"></div>
+
+        <div id="ov-motd" hidden>
+          <h3 class="detail-h3">Message of the day</h3>
+          <pre class="motd" id="ov-motd-text"></pre>
+        </div>
+      </section>
+
+      <!-- signed in: one message -->
+      <section id="pane-read" class="pane" hidden>
+        <button class="detail-back" onclick="showOverview()">← Mailbox</button>
+        <div class="read-head">
+          <span id="read-type"></span>
+          <h2 id="read-subject"></h2>
+        </div>
+        <div class="detail-sub" id="read-line"></div>
+        <pre class="msg-text" id="read-body"></pre>
+        <dl class="fields" id="read-fields"></dl>
+        <div class="pane-actions">
+          <button class="btn btn-primary btn-sm" onclick="replyToMsg()">Reply</button>
+          <button class="btn btn-danger btn-sm" id="read-kill-btn" onclick="killCurrentMsg()">Kill</button>
+        </div>
+      </section>
+
+      <!-- signed in: compose -->
+      <section id="pane-compose" class="pane" hidden>
+        <button class="detail-back" onclick="showOverview()">← Mailbox</button>
+        <div class="ov-title">New message</div>
+        <div class="compose-grid">
+          <div class="form-row">
+            <label for="compose-type">Type</label>
+            <select id="compose-type" title="Private goes to one station; a bulletin goes to everyone in an area; NTS is formal traffic.">
+              <option value="P">Private</option>
+              <option value="B">Bulletin</option>
+              <option value="T">NTS</option>
+            </select>
+          </div>
+          <div class="form-row">
+            <label for="compose-to">To</label>
+            <input type="text" id="compose-to" placeholder="callsign or ALL" style="text-transform:uppercase">
+          </div>
+          <div class="form-row">
+            <label for="compose-at">At BBS</label>
+            <input type="text" id="compose-at" placeholder="optional" style="text-transform:uppercase" title="The recipient's home BBS, or an area for bulletins (e.g. PA, USA, WW).">
+          </div>
+        </div>
+        <div class="form-row">
+          <label for="compose-subject">Subject</label>
+          <input type="text" id="compose-subject">
+        </div>
+        <div class="form-row">
+          <label for="compose-body">Message</label>
+          <textarea id="compose-body" rows="12"></textarea>
+        </div>
+        <div class="pane-actions">
+          <button class="btn btn-primary" onclick="sendMessage()">Send</button>
+          <button class="btn btn-ghost" onclick="showOverview()">Cancel</button>
+        </div>
+      </section>
+
+      <!-- signed in: conference chat -->
+      <section id="pane-conf" class="pane pane-fill" hidden>
+        <div class="conf-head">
+          <div class="ov-title" id="conf-room-label">Conference</div>
+          <button class="tool-btn" onclick="confLeave()" title="Leave the room.">Leave</button>
+        </div>
+        <div id="conf-log" class="conf-log"></div>
+        <div class="inline-form">
+          <input type="text" id="conf-input" placeholder="Type a message…" onkeydown="if(event.key==='Enter')confSend()">
+          <button class="tool-btn" onclick="confSend()">Send</button>
+        </div>
+      </section>
+
+      <!-- signed in: profile -->
+      <section id="pane-profile" class="pane" hidden>
+        <button class="detail-back" onclick="showOverview()">← Mailbox</button>
+        <div class="ov-title">Your account</div>
+        <dl class="fields" id="profile-fields"></dl>
+      </section>
+
     </div>
-  </section>
+  </aside>
 </div>
 
-<!-- MESSAGES -->
-<div class="view" id="view-messages">
-  <div class="section-header">
-    <h2>Messages</h2>
-    <button class="btn btn-ghost btn-sm" onclick="loadMessages()">↻ Refresh</button>
+<!-- ============================================================ FOOTER -->
+<footer id="footer">
+  <div class="footer-block">
+    <span id="ft-node"></span><span id="ft-qth"></span><span id="ft-grid"></span><span id="ft-version"></span>
   </div>
+  <div class="footer-controls">
+    <button class="footer-btn" id="profile-btn" onclick="showProfile()" hidden title="Your account details.">Profile</button>
+    <button class="footer-btn" id="logout-btn" onclick="logout()" hidden title="Sign out of the web BBS.">Log Out</button>
+    <a class="footer-btn" href="/sysop" title="System Operator Console (System Operator accounts only).">System Operator</a>
+    <button class="footer-btn" onclick="toggleTheme()" title="Switch between the dark and light themes.">Theme</button>
+  </div>
+</footer>
 
-  <div class="filter-bar">
-    <input type="search" id="msg-search" placeholder="Search subject…" oninput="filterMessages()">
-    <select id="msg-type" onchange="loadMessages()">
-      <option value="">All types</option>
-      <option value="P">Private</option>
-      <option value="B">Bulletins</option>
-      <option value="T">NTS</option>
-    </select>
-    <select id="msg-status" onchange="loadMessages()">
-      <option value="">All status</option>
-      <option value="N">New</option>
-      <option value="Y">Read</option>
-    </select>
-    <select id="msg-to" onchange="loadMessages()">
-      <option value="">All recipients</option>
-      <option value="__me__">Mine only</option>
-    </select>
-  </div>
-
-  <div class="card" style="padding:0">
-    <div class="tbl-wrap">
-      <table id="msg-table">
-        <thead>
-          <tr>
-            <th>#</th><th>T</th><th>S</th><th>To</th><th>From</th>
-            <th>Date</th><th>Subject</th><th style="width:80px"></th>
-          </tr>
-        </thead>
-        <tbody id="msg-tbody">
-          <tr><td colspan="8" class="empty-state">Loading…</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
 </div>
-
-<!-- READ MESSAGE -->
-<div class="view" id="view-read">
-  <div class="section-header">
-    <h2>Message <span id="read-id"></span></h2>
-    <button class="btn btn-ghost btn-sm" onclick="showView('messages')">← Back</button>
-    <button class="btn btn-danger btn-sm" id="read-kill-btn" onclick="killCurrentMsg()">Kill</button>
-  </div>
-  <div class="msg-header" id="read-header"></div>
-  <div class="msg-body" id="read-body"></div>
-  <div style="margin-top:.75rem;display:flex;gap:.5rem">
-    <button class="btn btn-ghost btn-sm" onclick="replyToMsg()">Reply</button>
-  </div>
-</div>
-
-<!-- COMPOSE -->
-<div class="view" id="view-compose">
-  <div class="section-header">
-    <h2>Compose Message</h2>
-    <button class="btn btn-ghost btn-sm" onclick="showView('messages')">← Back</button>
-  </div>
-  <div class="card">
-    <div class="form-row-inline">
-      <div class="form-row">
-        <label>Type</label>
-        <select id="compose-type">
-          <option value="P">Private (P)</option>
-          <option value="B">Bulletin (B)</option>
-          <option value="T">NTS (T)</option>
-        </select>
-      </div>
-      <div class="form-row" style="flex:2">
-        <label>To</label>
-        <input type="text" id="compose-to" placeholder="callsign or ALL"
-               style="text-transform:uppercase">
-      </div>
-      <div class="form-row" style="flex:2">
-        <label>At BBS</label>
-        <input type="text" id="compose-at" placeholder="home BBS (optional)"
-               style="text-transform:uppercase">
-      </div>
-    </div>
-    <div class="form-row">
-      <label>Subject</label>
-      <input type="text" id="compose-subject" placeholder="Subject line">
-    </div>
-    <div class="form-row">
-      <label>Body</label>
-      <textarea id="compose-body" rows="10" placeholder="Message text…"></textarea>
-    </div>
-    <div style="display:flex;gap:.5rem">
-      <button class="btn btn-primary" onclick="sendMessage()">Send</button>
-      <button class="btn btn-ghost" onclick="showView('messages')">Cancel</button>
-    </div>
-  </div>
-</div>
-
-<!-- CONFERENCE -->
-<div class="view" id="view-conference">
-  <div class="section-header">
-    <h2>Conference</h2>
-  </div>
-  <div class="card" id="conf-join-panel">
-    <div class="filter-bar">
-      <input type="text" id="conf-room" placeholder="CONF"
-             style="text-transform:uppercase;max-width:180px"
-             onkeydown="if(event.key==='Enter')confJoin()">
-      <button class="btn btn-primary btn-sm" id="conf-join-btn" onclick="confJoin()">Join</button>
-      <button class="btn btn-danger btn-sm" id="conf-leave-btn" onclick="confLeave()" style="display:none">Leave</button>
-      <span id="conf-room-label" class="subtle"></span>
-    </div>
-    <p class="subtle" style="margin:.25rem 0 0">CONF is the default room if none is specified.</p>
-    <div id="conf-rooms-list" style="margin-top:.5rem"></div>
-  </div>
-  <div class="card" id="conf-chat-card" style="display:none;flex-direction:column;gap:.5rem">
-    <div id="conf-log" style="height:340px;overflow-y:auto;font-family:monospace;font-size:.85rem;
-         background:var(--surface2);border-radius:4px;padding:.5rem;white-space:pre-wrap;word-break:break-all"></div>
-    <div style="display:flex;gap:.5rem">
-      <input type="text" id="conf-input" placeholder="Type a message…" style="flex:1"
-             onkeydown="if(event.key==='Enter')confSend()">
-      <button class="btn btn-primary btn-sm" onclick="confSend()">Send</button>
-    </div>
-  </div>
-</div>
-
-<!-- WHITE PAGES -->
-<div class="view" id="view-wp">
-  <div class="section-header"><h2>White Pages</h2></div>
-  <div class="card">
-    <div class="filter-bar">
-      <input type="search" id="wp-search" placeholder="Callsign…"
-             style="text-transform:uppercase"
-             onkeydown="if(event.key==='Enter')wpLookup()">
-      <button class="btn btn-primary btn-sm" onclick="wpLookup()">Look up</button>
-    </div>
-    <div id="wp-result"></div>
-  </div>
-</div>
-
-<!-- PROFILE -->
-<div class="view" id="view-profile">
-  <div class="section-header"><h2>My Profile</h2></div>
-  <div class="card" id="profile-card">
-    <p class="empty-state">Loading…</p>
-  </div>
-</div>
-
-</main>
-
 <div id="toast-area"></div>
-
 <script src="app.js"></script>
 </body>
 </html>

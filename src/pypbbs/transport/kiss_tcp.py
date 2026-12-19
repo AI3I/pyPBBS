@@ -52,11 +52,14 @@ class KissTcpLink:
         router: AX25Router,
         *,
         reconnect: bool = True,
+        on_connect_bytes=None,
     ) -> None:
         self._host      = host
         self._port      = port
         self._router    = router
         self._reconnect = reconnect
+        # Callable returning bytes to write right after each connect (KISS timing commands).
+        self._on_connect_bytes = on_connect_bytes
         self._writer: asyncio.StreamWriter | None = None
         self._task: asyncio.Task | None = None
         self._write_lock = asyncio.Lock()
@@ -126,6 +129,15 @@ class KissTcpLink:
         reader, writer = await asyncio.open_connection(self._host, self._port)
         self._writer = writer
         LOG.info("kiss-tcp: connected to %s:%d", self._host, self._port)
+        if self._on_connect_bytes:
+            try:
+                data = self._on_connect_bytes()
+                if data:
+                    writer.write(data)
+                    await writer.drain()
+                    LOG.info("kiss-tcp: sent KISS timing parameters")
+            except Exception as exc:
+                LOG.warning("kiss-tcp: could not send KISS timing parameters: %s", exc)
 
         buf = bytearray()
         try:

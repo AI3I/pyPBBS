@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 import fcntl
+import json
 import os
 import sys
 import tempfile
@@ -22,7 +23,7 @@ else:
 class NodeConfig:
     node_call: str = "NOCALL"
     node_alias: str = "NOCALL"
-    owner_name: str = "BBS Sysop"
+    owner_name: str = "BBS SysOp"
     qth: str = "Unknown"
     node_locator: str = ""
     motd: str = "Welcome to pyPBBS"
@@ -114,6 +115,13 @@ class KissConfig:
     init_cmds: list[str] = field(default_factory=list)
     # Milliseconds to wait between init commands (and after the last one)
     init_delay_ms: int = 500
+    # KISS timing sent to the TNC on every connect (ms; PERSIST 0-255). 0 = leave the TNC's own.
+    txdelay_ms: int = 0
+    txtail_ms: int = 0
+    persist: int = 0
+    slottime_ms: int = 0
+    # Path to Dire Wolf's config, for the console's read-only view and conflict checks.
+    direwolf_conf: str = ""
 
 
 @dataclass(slots=True)
@@ -342,6 +350,11 @@ def _build_kiss(d: dict) -> KissConfig:
         object.__setattr__(c, "init_cmds", [str(x) for x in d["init_cmds"]])
     if "init_delay_ms" in d:
         object.__setattr__(c, "init_delay_ms", int(d["init_delay_ms"]))
+    for name in ("txdelay_ms", "txtail_ms", "persist", "slottime_ms"):
+        if name in d:
+            object.__setattr__(c, name, max(0, int(d[name] or 0)))
+    if "direwolf_conf" in d:
+        object.__setattr__(c, "direwolf_conf", str(d["direwolf_conf"]))
     return c
 
 
@@ -503,7 +516,8 @@ def save_config(config: AppConfig, path: str) -> None:
     # Radio (KISS) and beacon settings edited from the console
     kiss = existing.setdefault("kiss", {})
     for k in ("tcp_host", "tcp_port", "device", "baud", "paclen", "maxframe",
-              "connect_banner_delay"):
+              "connect_banner_delay", "txdelay_ms", "txtail_ms", "persist", "slottime_ms",
+              "direwolf_conf"):
         kiss[k] = getattr(config.kiss, k)
     beacon = existing.setdefault("beacon", {})
     for k in ("text", "interval_seconds", "path"):
@@ -531,26 +545,23 @@ def save_config(config: AppConfig, path: str) -> None:
     # Forward section header + enabled flag
     lines.append("\n[forward]\n")
     lines.append(f"enabled = {'true' if fwd_scalars['enabled'] else 'false'}\n")
-    lines.append(f'listen_host = "{fwd_scalars["listen_host"]}"\n')
+    lines.append(f'listen_host = {_toml_string(fwd_scalars["listen_host"])}\n')
     lines.append(f'listen_port = {fwd_scalars["listen_port"]}\n')
     lines.append(f"allow_unknown_peers = {'true' if fwd_scalars['allow_unknown_peers'] else 'false'}\n")
 
     # Forward neighbors as TOML array of tables ([[forward.neighbor]])
     for n in config.forward.neighbors:
         lines.append("\n[[forward.neighbor]]\n")
-        lines.append(f'call       = "{n.call}"\n')
-        escaped_addr = n.address.replace("\\", "\\\\").replace('"', '\\"')
-        lines.append(f'address    = "{escaped_addr}"\n')
-        escaped_user = n.login_user.replace("\\", "\\\\").replace('"', '\\"')
-        escaped_password = n.login_password.replace("\\", "\\\\").replace('"', '\\"')
-        lines.append(f'login_user = "{escaped_user}"\n')
-        lines.append(f'login_password = "{escaped_password}"\n')
-        lines.append(f'inbound_host = "{n.inbound_host}"\n')
-        lines.append(f'protocol   = "{n.protocol}"\n')
-        lines.append(f'schedule   = "{n.schedule}"\n')
-        lines.append(f'schedule_timezone = "{n.schedule_timezone}"\n')
+        lines.append(f'call       = {_toml_string(n.call)}\n')
+        lines.append(f'address    = {_toml_string(n.address)}\n')
+        lines.append(f'login_user = {_toml_string(n.login_user)}\n')
+        lines.append(f'login_password = {_toml_string(n.login_password)}\n')
+        lines.append(f'inbound_host = {_toml_string(n.inbound_host)}\n')
+        lines.append(f'protocol   = {_toml_string(n.protocol)}\n')
+        lines.append(f'schedule   = {_toml_string(n.schedule)}\n')
+        lines.append(f'schedule_timezone = {_toml_string(n.schedule_timezone)}\n')
         lines.append(f'reverse_poll_hours = {n.reverse_poll_hours}\n')
-        cats = ", ".join(f'"{c}"' for c in n.categories)
+        cats = ", ".join(_toml_string(c) for c in n.categories)
         lines.append(f'categories = [{cats}]\n')
         lines.append(f'bin_mode   = {"true" if n.bin_mode else "false"}\n')
         lines.append(f'enabled    = {"true" if n.enabled else "false"}\n')
@@ -583,6 +594,10 @@ def update_config(path: str, change: Callable[[AppConfig], None]) -> AppConfig:
             fcntl.flock(base, fcntl.LOCK_UN)
 
 
+def _toml_string(value: object) -> str:
+    return json.dumps(str(value), ensure_ascii=False)
+
+
 def _dict_to_toml(d: dict, prefix: str = "") -> list[str]:
     """Minimal TOML serialiser for string/bool/int/list scalars (no arrays of tables)."""
     lines: list[str] = []
@@ -603,11 +618,10 @@ def _dict_to_toml(d: dict, prefix: str = "") -> list[str]:
         elif isinstance(v, int):
             lines.append(f"{k} = {v}\n")
         elif isinstance(v, list):
-            items = ", ".join(f'"{x}"' if isinstance(x, str) else str(x) for x in v)
+            items = ", ".join(_toml_string(x) if isinstance(x, str) else str(x) for x in v)
             lines.append(f"{k} = [{items}]\n")
         else:
-            escaped = str(v).replace("\\", "\\\\").replace('"', '\\"')
-            lines.append(f'{k} = "{escaped}"\n')
+            lines.append(f'{k} = {_toml_string(v)}\n')
 
     for k, v in tables:
         section = f"{prefix}.{k}" if prefix else k

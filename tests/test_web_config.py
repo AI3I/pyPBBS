@@ -49,3 +49,15 @@ def test_save_round_trip(tmp_path):
     assert again.kiss.maxframe == 3 and again.kiss.connect_banner_delay == 2.5
     assert again.beacon.path == "WIDE1-1" and again.node.ax25_auto_login is False
     assert again.node.rf_sysop_passphrases == {"AI3I": "x" * 20}
+
+
+def test_multiline_console_text_survives_save(tmp_path):
+    base = tmp_path / "pypbbs.toml"
+    base.write_text('[node]\nnode_call = "AI3I-1"\n')
+    cfg = load_config(str(base))
+    cfg.node.welcome_body = 'First line\nSecond "line"'
+    cfg.node.motd = "Hello\tworld"
+    save_config(cfg, str(base))
+    again = load_config(str(base))
+    assert again.node.welcome_body == cfg.node.welcome_body
+    assert again.node.motd == cfg.node.motd

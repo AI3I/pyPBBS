@@ -300,7 +300,7 @@ class CommandEngine:
         keep = lines[:start]
         if (self._s.meta.channel == "ax25"
                 and self._user.call.upper() in self._cfg.node.rf_sysop_passphrases):
-            keep.append(" SYSOP    SYS    RF sysop challenge\r")
+            keep.append(" SYSOP    SYS    RF SysOp challenge\r")
         keep.append("?<cmd> detail  e.g. ?L ?S ?K ?R ?N\r")
         return "\n".join(keep + lines[end + 1:])
 
@@ -1601,7 +1601,7 @@ class CommandEngine:
             await self._s.send("\r\n  SYS is for RF sessions; Telnet sysops log in with their password.\r\n")
             return
         if self._is_sysop():
-            await self._s.send("\r\n  Already authenticated as sysop.\r\n")
+            await self._s.send("\r\n  Already authenticated as SysOp.\r\n")
             return
         phrase = node.rf_sysop_passphrases.get(call, "")
         usable = [i for i, ch in enumerate(phrase) if not ch.isspace()]
@@ -1623,7 +1623,7 @@ class CommandEngine:
         if hmac.compare_digest(answer.encode(), expected.encode()):
             self._s.grant_sysop_auth()
             LOG.info("session: %s passed the RF SYS challenge", call)
-            await self._s.send("\r\n  Sysop access granted for this session.\r\n")
+            await self._s.send("\r\n  SysOp access granted for this session.\r\n")
             return
         self._sys_failures = getattr(self, "_sys_failures", 0) + 1
         log_auth_failure(call, self._s.meta.peer, "ax25", "bad_sys_challenge")
@@ -2031,14 +2031,14 @@ class CommandEngine:
             return
         users = await self._store.list_users(privilege=PRIV_SYSOP)
         if not users:
-            await self._s.send("\r\n  No sysop users found.\r\n")
+            await self._s.send("\r\n  No SysOp users found.\r\n")
             return
         lines = ["\r\n", f"  {'Call':<12} {'Name':<24}  Last login\r\n",
                  "  " + "-" * 55 + "\r\n"]
         for u in users:
             last = u.last_login_at.strftime("%Y-%m-%d %H:%M") if u.last_login_at else "never"
             lines.append(f"  {u.call:<12} {(u.display_name or '')[:24]:<24}  {last}\r\n")
-        lines.append(f"\r\n  {len(users)} sysop(s).\r\n")
+        lines.append(f"\r\n  {len(users)} SysOp(s).\r\n")
         await self._s.send("".join(lines))
 
     async def _cmd_user_edit(self, args: str) -> None:

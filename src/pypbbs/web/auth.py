@@ -80,6 +80,13 @@ class SessionStore:
         async with self._lock:
             self._sessions.pop(token, None)
 
+    async def revoke_call(self, call: str) -> None:
+        """Invalidate all sessions after an account or privilege change."""
+        async with self._lock:
+            for token, session in list(self._sessions.items()):
+                if session.call == call.upper():
+                    del self._sessions[token]
+
     async def get_from_request(self, req) -> WebSession | None:
         """Extract session from Bearer token or session cookie."""
         token = req.bearer_token() or req.cookie("pb_session")

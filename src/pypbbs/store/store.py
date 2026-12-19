@@ -449,6 +449,7 @@ class BBSStore:
         after_date: datetime | None = None,
         before_date: datetime | None = None,
         search: str | None = None,
+        visible_to: str | None = None,
         limit: int | None = None,
         reverse: bool = False,
     ) -> list[Message]:
@@ -484,6 +485,9 @@ class BBSStore:
         if search is not None:
             parts.append("AND subject LIKE ?")
             params.append(f"%{search}%")
+        if visible_to is not None:
+            parts.append("AND (msg_type != 'P' OR from_call = ? OR to_call = ?)")
+            params.extend((visible_to.upper(), visible_to.upper()))
 
         parts.append("ORDER BY id " + ("DESC" if reverse else "ASC"))
         if limit is not None:

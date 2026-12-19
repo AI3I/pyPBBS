@@ -36,6 +36,8 @@ System-operator-only endpoints:
   GET  /api/stats                    → extended node stats
   GET  /api/sysop/status             → live service and feature state
   POST /api/sysop/control            → change one feature after password check
+  GET  /api/sysop/direwolf           → Dire Wolf / KISS view and conflict warnings
+  POST /api/sysop/direwolf/apply     → send the saved KISS timing to Dire Wolf now
 """
 from __future__ import annotations
 
@@ -51,7 +53,7 @@ from .. import __version__
 from ..auth import verify_password
 from ..store.models import (
     Message, MSG_PRIVATE, MSG_BULLETIN, MSG_NTS,
-    STATUS_NEW, STATUS_KILLED, PRIV_SYSOP, PRIV_USER,
+    STATUS_NEW, STATUS_KILLED, STATUS_HELD, PRIV_SYSOP, PRIV_USER,
 )
 from .server import HTTPRequest, HTTPResponse, WebSocket
 from .auth import SessionStore
@@ -173,6 +175,10 @@ class WebApp:
             return await self._get_config(req, sess)
         if m == "POST" and p == "/api/config":
             return await self._set_config(req, sess)
+        if m == "GET" and p == "/api/sysop/direwolf":
+            return await self._direwolf(req, sess)
+        if m == "POST" and p == "/api/sysop/direwolf/apply":
+            return await self._direwolf_apply(req, sess)
         if m == "GET" and p == "/api/sysop/status":
             return await self._sysop_status(req, sess)
         if m == "POST" and p == "/api/sysop/control":
@@ -312,7 +318,7 @@ class WebApp:
                 body=json.dumps({"error": "Invalid credentials"}).encode(),
             )
 
-        if user.password_hash and not verify_password(password, user.password_hash):
+        if not user.password_hash or not verify_password(password, user.password_hash):
             return HTTPResponse(
                 status=401,
                 headers={"content-type": "application/json"},
@@ -351,7 +357,14 @@ class WebApp:
         return HTTPResponse.json({
             "ok":        True,
             "node":      cfg.node.node_call,
+            "qth":       cfg.node.qth,
+            "locator":   cfg.node.node_locator,
+            "telnet_ports": [cfg.telnet.port, *cfg.telnet.ports] if getattr(cfg, "telnet", None) else [],
+            "rf_enabled": getattr(getattr(cfg, "kiss", None), "transport", "disabled") not in ("", "disabled"),
             "motd":      cfg.node.motd,
+            "branding":  cfg.node.branding_name,
+            "welcome_title": cfg.node.welcome_title,
+            "welcome_body":  cfg.node.welcome_body,
             "version":   __version__,
             "uptime":    int(time.time()),
         })
@@ -388,6 +401,7 @@ class WebApp:
             since_id=since,
             to_call=to,
             search=search,
+            visible_to=None if sess.is_sysop else sess.call,
             limit=limit,
             reverse=True,
         )
@@ -427,7 +441,7 @@ class WebApp:
             routes.append({"call": neighbor.call, "delivered": delivered})
 
         if msg.status == "H":
-            reason = "Held for SYSOP review; forwarding paused."
+            reason = "Held for SysOp review; forwarding paused."
         elif msg.status == STATUS_KILLED:
             reason = "Killed messages are not forwarded."
         elif not cfg.forward.enabled:
@@ -561,6 +575,8 @@ class WebApp:
         if sess is None or not sess.is_sysop:
             return HTTPResponse.forbidden()
         ok = await self._store.delete_user(call)
+        if ok:
+            await self._sessions.revoke_call(call)
         return HTTPResponse.json({"ok": ok})
 
     async def _set_privilege(self, req: HTTPRequest, sess, call: str) -> HTTPResponse:
@@ -574,6 +590,8 @@ class WebApp:
         if priv not in ("", PRIV_USER, PRIV_SYSOP):
             return HTTPResponse.bad_request("Invalid privilege level")
         ok = await self._store.set_privilege(call.upper(), priv)
+        if ok:
+            await self._sessions.revoke_call(call)
         return HTTPResponse.json({"ok": ok})
 
     async def _create_user(self, req: HTTPRequest, sess) -> HTTPResponse:
@@ -629,6 +647,7 @@ class WebApp:
         from ..auth import hash_password
         user.password_hash = hash_password(password)
         await self._store.upsert_user(user)
+        await self._sessions.revoke_call(call)
         LOG.info("web: sysop %s reset password for %s", sess.call, call)
         return HTTPResponse.json({"ok": True})
 
@@ -858,12 +877,13 @@ class WebApp:
         new_p   = await self._store.count_messages(msg_type=MSG_PRIVATE,  status=STATUS_NEW)
         new_b   = await self._store.count_messages(msg_type=MSG_BULLETIN, status=STATUS_NEW)
         new_t   = await self._store.count_messages(msg_type=MSG_NTS,      status=STATUS_NEW)
+        held    = await self._store.count_messages(status=STATUS_HELD)
         users   = len(await self._store.list_users())
         wp      = await self._store.count_wp_entries()
         cfg     = self._latest_config()
 
         # Recent messages (newest 10)
-        recent_msgs = await self._store.list_messages(limit=10, reverse=True)
+        recent_msgs = await self._store.list_messages(limit=20, reverse=True)
         recent_msgs_out = [_msg_summary(m) for m in reversed(recent_msgs)]
 
         # Recent logins (last 10 users by last_login_at)
@@ -876,12 +896,13 @@ class WebApp:
                 "last_login": int(u.last_login_at.timestamp()),
                 "peer":       u.last_login_peer,
             }
-            for u in logged_in[:10]
+            for u in logged_in[:20]
         ]
 
         # Neighbor status from configured neighbors merged with runtime state
         nbr_cfg  = cfg.forward.neighbors
         nbr_rt   = {n.call: n for n in await self._store.list_neighbors()}
+        fwd_errors = await self._store.forward_errors()
         neighbors_out = []
         for nc in nbr_cfg:
             rt = nbr_rt.get(nc.call)
@@ -891,6 +912,9 @@ class WebApp:
                 "last_connect":   int(rt.last_connect_at.timestamp()) if rt and rt.last_connect_at else None,
                 "msgs_sent":      rt.msgs_sent     if rt else 0,
                 "msgs_received":  rt.msgs_received if rt else 0,
+                "last_success":   int(rt.last_success_at.timestamp()) if rt and rt.last_success_at else None,
+                "active":         bool(rt.session_active) if rt else False,
+                "last_error":     fwd_errors.get(nc.call, ""),
             })
 
         return HTTPResponse.json({
@@ -898,7 +922,7 @@ class WebApp:
             "qth":           cfg.node.qth,
             "version":       __version__,
             "messages":      {"total": total, "new_private": new_p,
-                              "new_bulletin": new_b, "new_nts": new_t},
+                              "new_bulletin": new_b, "new_nts": new_t, "held": held},
             "users":         users,
             "wp_entries":    wp,
             "recent_messages": recent_msgs_out,
@@ -934,6 +958,31 @@ class WebApp:
             "radio": cfg.kiss.transport,
             "forward_errors": await self._store.forward_errors(),
         })
+
+    async def _direwolf(self, req: HTTPRequest, sess) -> HTTPResponse:
+        if sess is None or not sess.is_sysop:
+            return HTTPResponse.forbidden()
+        from ..direwolf import direwolf_report, probe_kiss
+        cfg = self._latest_config()
+        k = cfg.kiss
+        if k.transport == "kiss_tcp":
+            reach = await probe_kiss(k.tcp_host or "127.0.0.1", k.tcp_port)
+        else:
+            reach = {"ok": False, "off": True}
+        return HTTPResponse.json(direwolf_report(
+            kiss_cfg=k, host=k.tcp_host or "127.0.0.1", port=k.tcp_port, conf_path=k.direwolf_conf,
+            node_call=cfg.node.node_call, reachable=reach,
+            app_beacons=cfg.beacon.enabled, app_name="pyPBBS",
+        ))
+
+    async def _direwolf_apply(self, req: HTTPRequest, sess) -> HTTPResponse:
+        if sess is None or not sess.is_sysop:
+            return HTTPResponse.forbidden()
+        from ..direwolf import apply_kiss_params
+        k = self._latest_config().kiss
+        if k.transport != "kiss_tcp":
+            return HTTPResponse.json({"ok": False, "error": "The radio transport is not KISS over TCP."})
+        return HTTPResponse.json(await apply_kiss_params(k.tcp_host or "127.0.0.1", k.tcp_port, k, k.default_port))
 
     async def _sysop_control(self, req: HTTPRequest, sess) -> HTTPResponse:
         if sess is None or not sess.is_sysop:
@@ -1015,6 +1064,8 @@ class WebApp:
                 "transport": k.transport, "tcp_host": k.tcp_host, "tcp_port": k.tcp_port,
                 "device": k.device, "baud": k.baud, "paclen": k.paclen,
                 "maxframe": k.maxframe, "connect_banner_delay": k.connect_banner_delay,
+                "txdelay_ms": k.txdelay_ms, "txtail_ms": k.txtail_ms, "persist": k.persist,
+                "slottime_ms": k.slottime_ms, "direwolf_conf": k.direwolf_conf,
             },
             "beacon": {
                 "enabled": b.enabled, "text": b.text,
@@ -1060,12 +1111,13 @@ _TEXT_FIELDS = {
     "node": ("owner_name", "qth", "node_locator", "branding_name", "support_contact",
              "website_url", "motd", "welcome_title", "welcome_body", "login_tip"),
     "beacon": ("text", "path"),
-    "kiss": ("tcp_host", "device"),
+    "kiss": ("tcp_host", "device", "direwolf_conf"),
 }
 _INT_FIELDS = {   # section -> field -> (min, max)
     "node": {"rf_sysop_challenge_len": (3, 12)},
     "kiss": {"tcp_port": (1, 65535), "baud": (1200, 115200), "paclen": (32, 256),
-             "maxframe": (1, 7)},
+             "maxframe": (1, 7), "txdelay_ms": (0, 2550), "txtail_ms": (0, 2550),
+             "persist": (0, 255), "slottime_ms": (0, 2550)},
     "beacon": {"interval_seconds": (60, 86400)},
 }
 _TRANSPORTS = ("disabled", "kiss_tcp", "kiss_serial", "afsk")
@@ -1126,7 +1178,7 @@ def _validate_config_body(body: dict) -> dict:
             raise ValueError(f"{call or '(blank)'} is not a valid callsign")
         phrase = str(phrase or "")
         if phrase and len([c for c in phrase if not c.isspace()]) < 18:
-            raise ValueError("RF sysop passphrases need at least 18 non-space characters")
+            raise ValueError("RF SysOp passphrases need at least 18 non-space characters")
         passphrases[call] = phrase
     return {"fields": fields, "passphrases": passphrases}
 

@@ -13,6 +13,8 @@ let _currentMsgId = null;
 // ---------------------------------------------------------------------------
 document.addEventListener("DOMContentLoaded", async () => {
   applyTheme();
+  applyTooltips();
+  fetch("/api/health").then(r => r.json()).then(h => { _version = h.version || ""; updateStatusLine(); }).catch(() => {});
   const saved = localStorage.getItem("pb_sysop_session");
   if (saved) {
     try {
@@ -65,16 +67,20 @@ function logout() {
   localStorage.removeItem("pb_sysop_session");
   if (WS) { WS.close(); WS = null; }
   document.getElementById("nav-links").style.display = "none";
-  document.getElementById("call-badge").style.display = "none";
+  document.getElementById("reload-btn").style.display = "none";
   document.getElementById("logout-btn").style.display = "none";
+  updateStatusLine();
+  if (_sidebarTimer) { clearInterval(_sidebarTimer); _sidebarTimer = null; }
   showView("login");
 }
 
 function showAuthUI() {
   document.getElementById("nav-links").style.display = "";
-  document.getElementById("call-badge").style.display = "";
-  document.getElementById("call-badge").textContent = SESSION.call;
+  refreshSidebar();
+  if (!_sidebarTimer) _sidebarTimer = setInterval(refreshSidebar, 30000);
+  document.getElementById("reload-btn").style.display = "";
   document.getElementById("logout-btn").style.display = "";
+  updateStatusLine();
 }
 
 // ---------------------------------------------------------------------------
@@ -102,8 +108,8 @@ function connectWS() {
 }
 
 function setWsStatus(on) {
-  document.getElementById("ws-dot").className = "dot " + (on ? "dot-green" : "dot-gray");
-  document.getElementById("ws-label").textContent = on ? "online" : "offline";
+  _wsOn = on;
+  updateStatusLine();
 }
 
 // ---------------------------------------------------------------------------
@@ -111,7 +117,7 @@ function setWsStatus(on) {
 // ---------------------------------------------------------------------------
 function showView(name) {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
-  document.querySelectorAll(".nav-links button").forEach(b => b.classList.remove("active"));
+  document.querySelectorAll(".sidebar-nav button").forEach(b => b.classList.remove("active"));
   document.getElementById("view-" + name).classList.add("active");
   const nb = document.getElementById("nav-" + name);
   if (nb) nb.classList.add("active");
@@ -124,74 +130,186 @@ function showView(name) {
 }
 
 // ---------------------------------------------------------------------------
+// Sidebar
+// ---------------------------------------------------------------------------
+let _sidebarTimer = null;
+let _wsOn = false;
+let _version = "";
+
+function updateStatusLine() {
+  const el = document.getElementById("who");
+  if (!SESSION) {
+    el.textContent = "Awaiting System Operator login.";
+    el.classList.remove("warn");
+    return;
+  }
+  el.textContent = `Signed in as ${SESSION.call} · live updates ${_wsOn ? "on" : "reconnecting"}${_version ? ` · v${_version}` : ""}`;
+  el.classList.toggle("warn", !_wsOn);
+}
+
+function refreshConsole() {
+  refreshSidebar();
+  const active = document.querySelector(".view.active");
+  if (active) showView(active.id.replace("view-", ""));
+}
+
+function renderSidebarStats(s) {
+  const m = s.messages || {};
+  document.getElementById("sidebar-node-call").textContent = s.node || "-";
+  document.getElementById("side-msgs").textContent = m.total ?? "-";
+  document.getElementById("side-new").textContent = (m.new_private || 0) + (m.new_bulletin || 0) + (m.new_nts || 0);
+  document.getElementById("side-users").textContent = s.users ?? "-";
+  document.getElementById("side-nbrs").textContent = (s.neighbors || []).length;
+  document.getElementById("side-version").textContent = s.version ? `pyPBBS ${s.version}` : "-";
+  _version = s.version || _version;
+  updateStatusLine();
+}
+
+async function refreshSidebar() {
+  if (!SESSION) return;
+  try { renderSidebarStats(await apiFetch("/api/stats")); } catch (_) {}
+}
+
+// ---------------------------------------------------------------------------
 // Dashboard
 // ---------------------------------------------------------------------------
+// ---- Dashboard -----------------------------------------------------------
+// One activity feed (messages + logins) on the left; on the right, only what the
+// sidebar does not already show: what needs attention, waiting traffic by type,
+// service state and forwarding partner health.
+let _dashFilter = "all";
+let _dashItems = [];
+
+function ago(epoch) {
+  if (!epoch) return "never";
+  const s = Math.max(0, Date.now() / 1000 - epoch);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 86400 * 7) return `${Math.floor(s / 86400)} d ago`;
+  return new Date(epoch * 1000).toLocaleDateString("en-US", {month: "short", day: "numeric"});
+}
+
+function fullTime(epoch) {
+  return epoch ? new Date(epoch * 1000).toLocaleString() : "";
+}
+
+function peerLabel(peer) {
+  if (!peer) return "";
+  return /^[\d.:\[\]a-f]+$/i.test(peer) && /[.:]/.test(peer) ? `telnet from ${peer}` : `RF as ${peer}`;
+}
+
+const TYPE_WORD = {P: "private", B: "bulletin", T: "NTS"};
+
+function dashOpenMessages(type, status) {
+  document.getElementById("msg-type").value = type || "";
+  document.getElementById("msg-status").value = status || (type ? "N" : "");
+  showView("messages");
+}
+
+function setText(id, value) {
+  const node = document.getElementById(id);
+  if (node) node.textContent = value;
+}
+
+function renderDashFeed() {
+  const list = document.getElementById("dash-feed");
+  const items = _dashItems.filter(i => _dashFilter === "all" || i.kind === _dashFilter);
+  if (!items.length) { list.innerHTML = `<li class="empty-state">Nothing yet.</li>`; return; }
+  list.innerHTML = items.map(i => {
+    if (i.kind === "login") {
+      return `<li class="dash-row login" title="${escHtml(fullTime(i.at))}">
+        <span class="dash-ico" aria-hidden="true">→</span>
+        <div class="dash-main"><span class="call">${escHtml(i.call)}</span> logged in <span class="dim">${escHtml(peerLabel(i.peer))}</span></div>
+        <span class="dash-when">${ago(i.at)}</span></li>`;
+    }
+    const m = i.msg;
+    const to = m.at_bbs ? `${m.to_call}@${m.at_bbs}` : m.to_call;
+    const held = m.status === "H" ? ` <span class="badge badge-H">held</span>` : "";
+    return `<li class="dash-row msg" onclick="showView('messages');setTimeout(()=>readMessage(${m.id}),300)" title="Open message #${m.id} · ${escHtml(fullTime(i.at))}">
+      ${typeBadge(m.type)}
+      <div class="dash-main"><span class="subj">${escHtml(m.subject || "(no subject)")}</span>${held}
+        <div class="dim"><span class="call">${escHtml(m.from_call)}</span> → <span class="call">${escHtml(to)}</span> · ${TYPE_WORD[m.type] || m.type} #${m.id}</div></div>
+      <span class="dash-when">${ago(i.at)}</span></li>`;
+  }).join("");
+}
+
 async function loadDashboard() {
   if (!SESSION) return;
   try {
-    const s = await apiFetch("/api/stats");
+    const [s, svc] = await Promise.all([
+      apiFetch("/api/stats"),
+      apiFetch("/api/sysop/status").catch(() => null),
+    ]);
     const m = s.messages;
-    document.getElementById("s-msgs").textContent   = m.total;
-    document.getElementById("s-new-p").textContent  = m.new_private;
-    document.getElementById("s-new-b").textContent  = m.new_bulletin;
-    document.getElementById("s-new-t").textContent  = m.new_nts;
-    document.getElementById("s-users").textContent  = s.users;
-    document.getElementById("s-wp").textContent     = s.wp_entries;
-    document.getElementById("s-ver").textContent    = s.version;
-    document.getElementById("dash-node-info").innerHTML = `
-      <tr><th>Node</th><td class="mono">${escHtml(s.node)}</td></tr>
-      <tr><th>QTH</th><td>${escHtml(s.qth)}</td></tr>
-      <tr><th>Version</th><td class="mono">${escHtml(s.version)}</td></tr>`;
+    renderSidebarStats(s);
+    setText("s-new-p", m.new_private);
+    setText("s-new-b", m.new_bulletin);
+    setText("s-new-t", m.new_nts);
+    setText("s-held", m.held || 0);
+    setText("dash-total", `${m.total} stored · ${s.wp_entries} white pages`);
 
-    // Neighbors
-    const nbrTbody = document.getElementById("dash-nbr-tbody");
-    if (s.neighbors && s.neighbors.length) {
-      nbrTbody.innerHTML = s.neighbors.map(n => {
-        const lc = n.last_connect
-          ? new Date(n.last_connect * 1000).toLocaleString("en-US",{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})
-          : "never";
-        const st = n.enabled
-          ? `<span class="badge badge-N">enabled</span>`
-          : `<span class="badge badge-K">disabled</span>`;
-        return `<tr><td class="call">${escHtml(n.call)}</td><td>${st}</td>
-          <td class="mono">${n.msgs_sent}</td><td class="mono">${n.msgs_received}</td>
-          <td class="dim">${lc}</td></tr>`;
-      }).join("");
+    // Feed: messages and logins merged, newest first.
+    _dashItems = [
+      ...(s.recent_messages || []).map(msg => ({kind: "msg", at: msg.created_at, msg})),
+      ...(s.recent_logins || []).map(u => ({kind: "login", at: u.last_login, call: u.call, peer: u.peer})),
+    ].sort((a, b) => b.at - a.at).slice(0, 30);
+    renderDashFeed();
+
+    // Services
+    const svcList = document.getElementById("dash-services");
+    if (svc) {
+      const on = v => v ? "on" : "off";
+      const rows = [
+        ["BBS core", svc.core_running ? "running" : "stopped", svc.core_running ? "ok" : "bad"],
+        ["Radio", svc.radio === "disabled" ? "off" : svc.radio.replace(/^kiss_/, "KISS ").replace("serial", "serial").replace("tcp", "TCP"), svc.radio === "disabled" ? "off" : "ok"],
+        ["Forwarding", on(svc.forward), svc.forward ? "ok" : "off"],
+        ["Beacon", on(svc.beacon), svc.beacon ? "ok" : "off"],
+        ["Public page", on(svc.public), svc.public ? "ok" : "off"],
+        ["PACTOR", on(svc.pactor), svc.pactor ? "ok" : "off"],
+      ];
+      svcList.innerHTML = rows.map(([n, v, c]) => `<li><span>${n}</span><b class="st-${c}">${escHtml(v)}</b></li>`).join("");
     } else {
-      nbrTbody.innerHTML = `<tr><td colspan="5" class="empty-state">No neighbors configured.</td></tr>`;
+      svcList.innerHTML = `<li class="dim">Service state needs a SysOp session.</li>`;
     }
 
-    // Recent messages
-    const msgTbody = document.getElementById("dash-msgs-tbody");
-    if (s.recent_messages && s.recent_messages.length) {
-      msgTbody.innerHTML = s.recent_messages.map(msg => {
-        const subj = escHtml(msg.subject.length > 30 ? msg.subject.slice(0,30)+"…" : msg.subject);
-        return `<tr onclick="showView('messages');setTimeout(()=>readMessage(${msg.id}),300)" style="cursor:pointer">
-          <td class="mono">${msg.id}</td>
-          <td>${typeBadge(msg.type)}</td>
-          <td class="call">${escHtml(msg.to_call)}</td>
-          <td class="call">${escHtml(msg.from_call)}</td>
-          <td>${subj}</td></tr>`;
-      }).join("");
-    } else {
-      msgTbody.innerHTML = `<tr><td colspan="5" class="empty-state">No messages.</td></tr>`;
-    }
+    // Forwarding partners
+    const nbrs = s.neighbors || [];
+    document.getElementById("dash-nbrs").innerHTML = nbrs.length ? nbrs.map(n => {
+      const state = !n.enabled ? ["off", "disabled"] : n.active ? ["ok", "connected"] : n.last_error ? ["bad", "failing"] : ["idle", "idle"];
+      const last = n.last_success ? `last good ${ago(n.last_success)}` : n.last_connect ? `tried ${ago(n.last_connect)}` : "never connected";
+      return `<li title="${escHtml(n.last_error || "")}"><div><span class="call">${escHtml(n.call)}</span> <b class="st-${state[0]}">${state[1]}</b>
+        <div class="dim">${last} · ${n.msgs_sent} sent · ${n.msgs_received} received</div>
+        ${n.last_error ? `<div class="err">${escHtml(n.last_error)}</div>` : ""}</div></li>`;
+    }).join("") : `<li class="dim">No forwarding partners configured.</li>`;
 
-    // Recent logins
-    const loginTbody = document.getElementById("dash-logins-tbody");
-    if (s.recent_logins && s.recent_logins.length) {
-      loginTbody.innerHTML = s.recent_logins.map(u => {
-        const when = new Date(u.last_login * 1000).toLocaleString("en-US",
-          {month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"});
-        return `<tr><td class="call">${escHtml(u.call)}</td>
-          <td class="dim">${when}</td>
-          <td class="dim mono" style="font-size:.7rem">${escHtml(u.peer||"")}</td></tr>`;
-      }).join("");
-    } else {
-      loginTbody.innerHTML = `<tr><td colspan="3" class="empty-state">No logins recorded.</td></tr>`;
-    }
+    // Needs attention: only things a SysOp should act on.
+    const attn = [];
+    if (svc && !svc.core_running) attn.push(["bad", "The BBS core is stopped. Telnet and RF users cannot connect.", "services"]);
+    if (m.held) attn.push(["warn", `${m.held} held message${m.held === 1 ? "" : "s"} waiting for review.`, "held"]);
+    if (m.new_nts) attn.push(["warn", `${m.new_nts} NTS message${m.new_nts === 1 ? "" : "s"} not yet delivered.`, "nts"]);
+    for (const n of nbrs.filter(n => n.enabled && n.last_error)) attn.push(["bad", `Forwarding to ${n.call} is failing: ${n.last_error}`, "neighbors"]);
+    if (svc && svc.forward && nbrs.length && !nbrs.some(n => n.enabled)) attn.push(["warn", "Forwarding is on but every partner is disabled.", "neighbors"]);
+    const attnEl = document.getElementById("dash-attention");
+    attnEl.innerHTML = attn.length
+      ? attn.map(([lvl, text, go]) => `<li class="attn-${lvl}" data-go="${go}">${escHtml(text)}</li>`).join("")
+      : `<li class="attn-ok">Nothing needs you right now.</li>`;
+    attnEl.querySelectorAll("[data-go]").forEach(li => li.onclick = () => {
+      const go = li.dataset.go;
+      if (go === "held") dashOpenMessages("", "H");
+      else if (go === "nts") dashOpenMessages("T");
+      else showView(go);
+    });
   } catch (e) { toast("Dashboard load failed: " + e.message, "error"); }
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("#dash-filter .chip").forEach(btn => btn.addEventListener("click", () => {
+    _dashFilter = btn.dataset.f;
+    document.querySelectorAll("#dash-filter .chip").forEach(b => b.classList.toggle("active", b === btn));
+    renderDashFeed();
+  }));
+});
 
 // ---------------------------------------------------------------------------
 // Messages
@@ -454,7 +572,7 @@ function renderUsers(users) {
       <td class="dim">${ll}</td>
       <td class="mono dim">${escHtml(u.last_login_peer||"—")}</td>
       <td style="white-space:nowrap">
-        <button class="btn btn-ghost btn-sm" onclick="promptResetPw('${call}')">Reset Password</button>
+        <button class="btn btn-ghost btn-sm" onclick="openResetPw('${call}')">Reset Password</button>
         <button class="btn btn-danger btn-sm" onclick="deleteUser('${call}')">Delete</button>
       </td>
     </tr>`;
@@ -462,6 +580,7 @@ function renderUsers(users) {
 }
 
 function toggleCreateUser() {
+  closeResetPw();
   const card = document.getElementById("create-user-card");
   const visible = card.style.display !== "none";
   card.style.display = visible ? "none" : "";
@@ -497,15 +616,39 @@ async function setPrivilege(call, priv) {
   } catch (e) { toast(e.message, "error"); }
 }
 
-async function promptResetPw(call) {
-  const pw = prompt(`New password for ${call} (min 6 chars):`);
-  if (pw === null) return;
+let _resetPwCall = "";
+
+function openResetPw(call) {
+  _resetPwCall = call;
+  document.getElementById("create-user-card").style.display = "none";
+  document.getElementById("reset-pw-call").textContent = call;
+  document.getElementById("reset-pw-new").value = "";
+  document.getElementById("reset-pw-confirm").value = "";
+  const card = document.getElementById("reset-pw-card");
+  card.style.display = "";
+  card.scrollIntoView({ block: "nearest" });
+  document.getElementById("reset-pw-new").focus();
+}
+
+function closeResetPw() {
+  _resetPwCall = "";
+  document.getElementById("reset-pw-new").value = "";
+  document.getElementById("reset-pw-confirm").value = "";
+  document.getElementById("reset-pw-card").style.display = "none";
+}
+
+async function saveResetPw() {
+  const call = _resetPwCall;
+  const pw = document.getElementById("reset-pw-new").value;
+  if (!call) return;
   if (pw.length < 6) { toast("Password must be at least 6 characters.", "error"); return; }
+  if (pw !== document.getElementById("reset-pw-confirm").value) { toast("The two passwords do not match.", "error"); return; }
   try {
     await apiFetch(`/api/users/${call}/password`, {
       method: "POST", body: JSON.stringify({ password: pw }),
     });
     toast(`Password for ${call} reset.`, "success");
+    closeResetPw();
   } catch (e) { toast(e.message, "error"); }
 }
 
@@ -709,13 +852,45 @@ async function loadServices() {
     ).join("");
     const radio = document.getElementById("service-radio");
     radio.value = state.radio === "disabled" ? "OFF" : state.radio.toUpperCase();
+    loadDirewolf();
   } catch (e) { toast(e.message, "error"); }
+}
+
+// ---- Dire Wolf (Services view) ---------------------------------------------
+async function loadDirewolf() {
+  try {
+    const r = await apiFetch("/api/sysop/direwolf");
+    const items = [...r.warnings.map(w => ["bad", w]), ...r.notes.map(n => ["note", n])];
+    if (r.reachable && !r.warnings.length) items.unshift(["ok", `Dire Wolf answers on ${r.host}:${r.port}.`]);
+    document.getElementById("dw-warnings").innerHTML =
+      items.map(([c, t]) => `<li class="dw-${c}">${escHtml(t)}</li>`).join("");
+    const fmt = (v, u) => v === null || v === undefined ? "–" : `${v}${u ? " " + u : ""}`;
+    document.getElementById("dw-timing").innerHTML = r.timing.map(t =>
+      `<tr><th>${t.name}</th><td>${fmt(t.conf, t.unit)}${t.conf_is_default ? " (default)" : ""}</td>` +
+      `<td>${fmt(t.app, t.unit)}</td><td>${fmt(t.effective, t.unit)}</td></tr>`).join("");
+    const keys = ["MYCALL", "MODEM", "ADEVICE", "PTT", "KISSPORT", "AGWPORT", "IGSERVER"];
+    const rows = keys.filter(k => r.conf[k]).map(k => [k, r.conf[k]]);
+    Object.entries(r.conf_counts || {}).forEach(([k, n]) => rows.push([k, `${n} line${n === 1 ? "" : "s"}`]));
+    if (rows.length) rows.unshift(["File", r.conf_path]);
+    else rows.push(["direwolf.conf", r.conf_error || "not read"]);
+    document.getElementById("dw-conf").innerHTML =
+      rows.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(String(v))}</dd>`).join("");
+  } catch (e) { document.getElementById("dw-message").textContent = e.message; }
+}
+
+async function applyDirewolf() {
+  const msg = document.getElementById("dw-message");
+  try {
+    const r = await apiFetch("/api/sysop/direwolf/apply", { method: "POST", body: "{}" });
+    msg.textContent = r.ok ? `Sent to Dire Wolf: ${r.sent}` : r.error;
+    loadDirewolf();
+  } catch (e) { msg.textContent = e.message; }
 }
 
 async function setService(feature, action) {
   const input = document.getElementById("service-password");
   const password = input.value;
-  if (!password) { toast("Enter your current SYSOP password.", "error"); input.focus(); return; }
+  if (!password) { toast("Enter your current SysOp password.", "error"); input.focus(); return; }
   if (feature !== "PUBLIC" && !confirm(`${feature} ${action} will restart the BBS and disconnect active sessions. Continue?`)) return;
   try {
     const result = await apiFetch("/api/sysop/control", {
@@ -734,7 +909,7 @@ const _CFG_SECTIONS = [
   ["Station", "node", [
     ["node_call",     "Node callsign",          "text"],
     ["node_alias",    "Node alias",             "text"],
-    ["owner_name",    "Sysop name",             "text"],
+    ["owner_name",    "SysOp name",             "text"],
     ["qth",           "QTH (location)",         "text"],
     ["node_locator",  "Grid locator",           "text"],
     ["support_contact","Support contact",       "text"],
@@ -760,6 +935,11 @@ const _CFG_SECTIONS = [
     ["paclen",        "PACLEN (bytes per frame)", "number"],
     ["maxframe",      "MAXFRAME (frames per window, 1-7)", "number"],
     ["connect_banner_delay", "Seconds before welcome on RF connect", "number"],
+    ["txdelay_ms",    "TXDELAY (ms, 0 = Dire Wolf's)", "number"],
+    ["txtail_ms",     "TXTAIL (ms, 0 = Dire Wolf's)", "number"],
+    ["persist",       "PERSIST (1-255, 0 = Dire Wolf's)", "number"],
+    ["slottime_ms",   "SLOTTIME (ms, 0 = Dire Wolf's)", "number"],
+    ["direwolf_conf", "Dire Wolf config file", "text"],
   ]],
   ["Beacon", "beacon", [
     ["enabled",          "Send beacon",         "checkbox"],
@@ -769,21 +949,143 @@ const _CFG_SECTIONS = [
   ]],
 ];
 
+
+// ---------------------------------------------------------------------------
+// Tooltips (same approach as the pyCluster System Operator Console)
+// ---------------------------------------------------------------------------
+const TIPS_BY_ID = {
+  "login-call": "Your callsign. The account must have System Operator privilege.",
+  "login-pass": "Your pyPBBS password (the one you use on Telnet), not the RF SYS passphrase.",
+  "cmp-type": "P = private mail to one callsign, B = bulletin to a category (e.g. ALL), T = NTS traffic.",
+  "cmp-to": "Recipient callsign, or a bulletin category such as ALL.",
+  "cmp-at": "Recipient's home BBS for forwarding (e.g. N0BBS.#WPA.PA.USA.NOAM). Leave blank for local delivery.",
+  "cmp-subject": "Subject line shown in message lists.",
+  "cmp-body": "Message text. Keep lines short for RF users.",
+  "edit-subject": "Change this message's subject.",
+  "edit-body": "Change this message's text.",
+  "read-reply-btn": "Reply to the sender of this message.",
+  "read-edit-btn": "Edit the subject or text of this message.",
+  "read-hold-btn": "Hold keeps the message from being read or forwarded until released.",
+  "read-kill-btn": "Kill (delete) this message.",
+  "msg-search": "Filter the list by callsign, subject or text.",
+  "msg-type": "Show only private mail, bulletins or NTS traffic.",
+  "msg-status": "Show only new, read, held or killed messages.",
+  "new-priv": "Privilege for the new account: user, or SysOp (full console access).",
+  "user-search": "Filter accounts by callsign or name.",
+  "user-priv": "Show only accounts with this privilege.",
+  "nbr-call": "The partner BBS's callsign.",
+  "nbr-address": "How to reach it: host:port for Telnet, or an AX.25 callsign for RF.",
+  "nbr-protocol": "Forwarding protocol the partner speaks.",
+  "nbr-login-user": "Login name to send when connecting, if the partner requires one.",
+  "nbr-login-password": "Password for that login. Leave blank to keep the saved one.",
+  "nbr-inbound-host": "Source IP the partner connects from, for BBSes that don't send their callsign.",
+  "nbr-schedule": "When to forward, as a cron expression (minute hour day month weekday).",
+  "nbr-schedule-timezone": "Time zone for the schedule, e.g. America/New_York.",
+  "nbr-reverse-poll-hours": "Ask the partner for its mail every N hours even if we have nothing to send (0 = off).",
+  "nbr-categories": "Bulletin categories to forward to this partner, separated by spaces.",
+  "nbr-binmode": "Binary (compressed) forwarding mode, if both ends support it.",
+  "nbr-enabled": "Turn forwarding with this partner on or off.",
+  "nbr-save-btn": "Save this forwarding partner.",
+  "service-password": "Your password again; required for each service change.",
+  "service-radio": "Radio mode: which RF transport the BBS uses.",
+  "cfg-pp-call": "Callsign whose RF SYS passphrase you want to set or remove.",
+  "cfg-pp-phrase": "New passphrase (18+ non-space characters). Over RF, SYS asks for random characters from it, so the whole phrase is never sent. Leave empty to remove.",
+};
+const TIPS_BY_ACTION = {
+  "login()": "Sign in to the System Operator Console.",
+  "loadDashboard()": "Reload the dashboard counts and lists.",
+  "toggleMsgCompose()": "Open or close the message composer.",
+  "showHeldMessages()": "List messages that are held for review.",
+  "loadMessages()": "Reload the message list.",
+  "sendMessage()": "Post this message.",
+  "closeMsgRead()": "Close the message reader.",
+  "saveEditMsg()": "Save your changes to this message.",
+  "toggleMsgEdit()": "Close the editor without saving.",
+  "loadUsers()": "Reload the account list.",
+  "toggleCreateUser()": "Open or close the new-account form.",
+  "createUser()": "Create this account.",
+  "loadNeighbors()": "Reload the forwarding partner list.",
+  "toggleAddNeighbor()": "Open or close the forwarding partner form.",
+  "loadServices()": "Reload service status.",
+  "saveConfig()": "Save these settings and restart the BBS core (connected users are disconnected).",
+  "loadConfig()": "Discard unsaved changes and reload the saved settings.",
+  "loadConference()": "Reload the conference rooms.",
+  "showView('messages')": "Open the full message list.",
+  "showView('users')": "Open the full account list.",
+};
+const SERVICE_TIPS = {
+  PUBLIC: "the public web page", FORWARD: "scheduled mail forwarding",
+  BEACON: "the RF beacon", PACTOR: "the PACTOR modem link",
+};
+
+function applyTooltips(root = document) {
+  for (const [id, tip] of Object.entries(TIPS_BY_ID)) {
+    const el = root.getElementById ? root.getElementById(id) : document.getElementById(id);
+    if (!el || el.title) continue;
+    el.title = tip;
+    const label = document.querySelector(`label[for="${id}"]`);
+    if (label && !label.title) label.title = tip;
+  }
+  document.querySelectorAll("[onclick]").forEach((el) => {
+    if (el.title) return;
+    const action = el.getAttribute("onclick");
+    if (TIPS_BY_ACTION[action]) { el.title = TIPS_BY_ACTION[action]; return; }
+    const m = action.match(/^setService\('(\w+)','(ON|OFF)'\)$/);
+    if (m && SERVICE_TIPS[m[1]]) el.title = `Turn ${SERVICE_TIPS[m[1]]} ${m[2] === "ON" ? "on" : "off"}.`;
+    else if (action.startsWith("setService('RADIO'")) el.title = "Switch the radio to the selected mode.";
+  });
+}
+
+const CFG_TIPS = {
+  "node.node_call": "This node's callsign with SSID, e.g. AI3I-1. Used on RF and in the prompt.",
+  "node.node_alias": "Short alias (up to 6 characters) that RF users can also connect to.",
+  "node.owner_name": "System Operator name shown to users.",
+  "node.qth": "Location shown to users, e.g. town and state.",
+  "node.node_locator": "Maidenhead grid square, e.g. FN00fs.",
+  "node.support_contact": "Where users can reach the System Operator (email or callsign).",
+  "node.website_url": "Web address shown in the greeting and public page.",
+  "node.branding_name": "Name shown in the greeting and on the public page.",
+  "node.welcome_title": "First line of the greeting after login.",
+  "node.welcome_body": "Text shown after the welcome title.",
+  "node.motd": "Message of the day, shown at every login.",
+  "node.login_tip": "One-line hint shown after login, e.g. how to get help.",
+  "node.ax25_auto_login": "On: RF users are logged in by their callsign with no password prompt (passwords would go over the air in clear text).",
+  "node.rf_sysop_challenge_len": "How many random characters of the passphrase SYS asks for over RF.",
+  "radio.transport": "How pyPBBS talks to the radio: kiss_tcp for Dire Wolf, kiss_serial for a hardware TNC, afsk for the built-in modem, or disabled.",
+  "radio.tcp_host": "Dire Wolf's address, usually 127.0.0.1.",
+  "radio.tcp_port": "Dire Wolf's KISS TCP port, usually 8001.",
+  "radio.device": "Serial port of a hardware KISS TNC, e.g. /dev/ttyUSB0.",
+  "radio.baud": "Serial speed of the hardware TNC.",
+  "radio.paclen": "Largest data size per packet. Smaller is more reliable on poor paths; 128-236 is typical at 1200 baud.",
+  "radio.maxframe": "Packets sent before waiting for an acknowledgement (1-7). Lower is gentler on busy or weak channels.",
+  "radio.txdelay_ms": "How long Dire Wolf keys the radio before sending data, in milliseconds (sent as KISS TXDELAY each time pyPBBS connects). Radios such as the SA818 need several hundred ms before audio passes. 0 uses direwolf.conf.",
+  "radio.txtail_ms": "How long the radio stays keyed after the data, in milliseconds (KISS TXTAIL). 0 uses direwolf.conf.",
+  "radio.persist": "Chance (1-255, out of 256) of transmitting when the channel is clear, before waiting another slot (KISS PERSIST). Dire Wolf's default is 63. 0 uses direwolf.conf.",
+  "radio.slottime_ms": "How long to wait between channel checks when PERSIST says wait, in milliseconds (KISS SLOTTIME). 0 uses direwolf.conf.",
+  "radio.direwolf_conf": "Full path to Dire Wolf's config file. pyPBBS only reads it, for the Dire Wolf view on Services and conflict warnings.",
+  "radio.connect_banner_delay": "Wait this long after an RF connect before sending the welcome, so the other station can switch to receive.",
+  "beacon.enabled": "Periodically send an identification beacon on RF.",
+  "beacon.text": "Beacon text. {node_call} and {version} are filled in.",
+  "beacon.interval_seconds": "Seconds between beacons (60 or more; 1800 = every 30 minutes).",
+  "beacon.path": "Digipeater path for the beacon, e.g. WIDE1-1. Leave blank for none.",
+};
+
 function _cfgField(group, [key, label, type, options]) {
   const id = `cfg-${group}-${key}`;
   const val = _cfg[group][key];
+  const tip = escHtml(CFG_TIPS[`${group}.${key}`] || "");
   if (type === "checkbox") {
-    return `<div class="form-row"><label><input type="checkbox" id="${id}" ${val ? "checked" : ""}> ${label}</label></div>`;
+    return `<div class="form-row form-check" title="${tip}"><label class="check"><input type="checkbox" id="${id}" ${val ? "checked" : ""}> ${label}</label></div>`;
   }
   if (type === "textarea") {
-    return `<div class="form-row"><label for="${id}">${label}</label><textarea id="${id}" rows="3">${escHtml(val ?? "")}</textarea></div>`;
+    return `<div class="form-row" title="${tip}"><label for="${id}">${label}</label><textarea id="${id}" rows="3">${escHtml(val ?? "")}</textarea></div>`;
   }
   if (type === "select") {
     const opts = options.map(o => `<option ${o === val ? "selected" : ""}>${o}</option>`).join("");
-    return `<div class="form-row"><label for="${id}">${label}</label><select id="${id}">${opts}</select></div>`;
+    return `<div class="form-row" title="${tip}"><label for="${id}">${label}</label><select id="${id}">${opts}</select></div>`;
   }
   const step = key === "connect_banner_delay" ? ' step="0.5"' : "";
-  return `<div class="form-row"><label for="${id}">${label}</label><input type="${type}"${step} id="${id}" value="${escHtml(String(val ?? ""))}"></div>`;
+  return `<div class="form-row" title="${tip}"><label for="${id}">${label}</label><input type="${type}"${step} id="${id}" value="${escHtml(String(val ?? ""))}"></div>`;
 }
 
 async function loadConfig() {
@@ -792,7 +1094,8 @@ async function loadConfig() {
     _cfg = await apiFetch("/api/config");
     const form = document.getElementById("config-form");
     let html = _CFG_SECTIONS.map(([title, group, fields]) =>
-      `<h3 style="margin:1rem 0 .5rem">${title}</h3>` + fields.map(f => _cfgField(group, f)).join("")
+      `<fieldset class="cfg-section"><legend>${escHtml(title)}</legend>` +
+      fields.map(f => _cfgField(group, f)).join("") + `</fieldset>`
     ).join("");
     document.getElementById("cfg-pp-calls").textContent =
       _cfg.rf_sysop_calls.length ? _cfg.rf_sysop_calls.join(", ") : "none";
