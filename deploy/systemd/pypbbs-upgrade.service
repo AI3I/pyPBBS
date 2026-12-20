@@ -1,0 +1,11 @@
+[Unit]
+Description=pyPBBS on-demand upgrade worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/usr/src/pyPBBS
+Environment=PYTHONPATH=/usr/src/pyPBBS/src
+ExecStartPre=/usr/local/libexec/pypbbs-check-upgrade-source /usr/src/pyPBBS
+ExecStart=/usr/local/bin/pypbbs-python /usr/src/pyPBBS/scripts/run_upgrade_request.py --repo-root /usr/src/pyPBBS --request /home/pypbbs/pyPBBS/data/upgrade-request.json --status /home/pypbbs/pyPBBS/data/upgrade-status.json --log /home/pypbbs/pyPBBS/logs/upgrade.log --lock /home/pypbbs/pyPBBS/data/upgrade.lock --owner pypbbs:pypbbs

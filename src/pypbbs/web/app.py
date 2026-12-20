@@ -38,6 +38,11 @@ System-operator-only endpoints:
   POST /api/sysop/control            → change one feature after password check
   GET  /api/sysop/direwolf           → Dire Wolf / KISS view and conflict warnings
   POST /api/sysop/direwolf/apply     → send the saved KISS timing to Dire Wolf now
+  GET  /api/sysop/sa818              → SA818 radio module: saved settings, port state
+  POST /api/sysop/sa818/query        → ask the radio for firmware and signal level
+  POST /api/sysop/sa818/program      → program the radio; saved only if it accepts all
+  GET  /api/sysop/upgrade            → software upgrade status and newest release
+  POST /api/sysop/upgrade            → queue an upgrade after password check
 """
 from __future__ import annotations
 
@@ -179,6 +184,12 @@ class WebApp:
             return await self._direwolf(req, sess)
         if m == "POST" and p == "/api/sysop/direwolf/apply":
             return await self._direwolf_apply(req, sess)
+        if p.startswith("/api/sysop/sa818"):
+            return await self._sa818(req, sess, m, p)
+        if m == "GET" and p == "/api/sysop/upgrade":
+            return await self._upgrade_status(req, sess)
+        if m == "POST" and p == "/api/sysop/upgrade":
+            return await self._queue_upgrade(req, sess)
         if m == "GET" and p == "/api/sysop/status":
             return await self._sysop_status(req, sess)
         if m == "POST" and p == "/api/sysop/control":
@@ -352,6 +363,24 @@ class WebApp:
     # Public endpoints
     # ------------------------------------------------------------------
 
+    async def public_guard(self, req: HTTPRequest) -> HTTPResponse | None:
+        """Rules for the public listener (public_web.port).
+
+        The SysOp console and its API live on web.port. Behind nginx /sysop
+        never reaches this listener; opened directly, /sysop sends the
+        browser to the console's port. The public page itself follows the
+        PUBLIC ON/OFF switch live, without a restart.
+        """
+        p = req.path.rstrip("/") or "/"
+        if p in ("/sysop", "/admin", "/sysop.html", "/sysop.js") or p.startswith("/sysop/"):
+            host = req.header("host").rsplit(":", 1)[0] or "localhost"
+            return HTTPResponse.redirect(f"http://{host}:{self._cfg.web.port}/")
+        if p.startswith("/api/sysop/") or p == "/api/sysop":
+            return HTTPResponse.not_found()
+        if p in ("/", "/index.html", "/app.js") and not self._latest_config().public_web.enabled:
+            return HTTPResponse.not_found("The public web page is turned off on this node.")
+        return None
+
     async def _health(self, req: HTTPRequest) -> HTTPResponse:
         cfg = self._cfg
         return HTTPResponse.json({
@@ -367,6 +396,8 @@ class WebApp:
             "welcome_body":  cfg.node.welcome_body,
             "version":   __version__,
             "uptime":    int(time.time()),
+            "sysop_port": cfg.web.port,
+            "public_port": cfg.public_web.port if self._latest_config().public_web.enabled else None,
         })
 
     def _static(self, filename: str) -> HTTPResponse:
@@ -975,6 +1006,30 @@ class WebApp:
             app_beacons=cfg.beacon.enabled, app_name="pyPBBS",
         ))
 
+    async def _sa818(self, req: HTTPRequest, sess, m: str, p: str) -> HTTPResponse:
+        """SA818 radio module page: saved settings, read the radio, program it."""
+        if sess is None or not sess.is_sysop:
+            return HTTPResponse.forbidden()
+        from .. import sa818
+        if m == "GET" and p == "/api/sysop/sa818":
+            return HTTPResponse.json(await asyncio.to_thread(sa818.report))
+        if m == "POST" and p == "/api/sysop/sa818/query":
+            return HTTPResponse.json(await asyncio.to_thread(sa818.console_query))
+        if m == "POST" and p == "/api/sysop/sa818/program":
+            try:
+                body = json.loads(req.body or b"{}")
+            except ValueError:
+                body = None
+            if not isinstance(body, dict):
+                return HTTPResponse.bad_request("Bad request.")
+            result = await asyncio.to_thread(sa818.console_program, body)
+            if result.get("ok"):
+                c = result["config"]
+                LOG.info("SA818 programmed by %s: rx %s tx %s tones %s/%s squelch %s %s",
+                         sess.call, c["RX"], c["TX"], c["TX_TONE"], c["RX_TONE"], c["SQUELCH"], c["BW"])
+            return HTTPResponse.json(result)
+        return HTTPResponse.not_found()
+
     async def _direwolf_apply(self, req: HTTPRequest, sess) -> HTTPResponse:
         if sess is None or not sess.is_sysop:
             return HTTPResponse.forbidden()
@@ -983,6 +1038,49 @@ class WebApp:
         if k.transport != "kiss_tcp":
             return HTTPResponse.json({"ok": False, "error": "The radio transport is not KISS over TCP."})
         return HTTPResponse.json(await apply_kiss_params(k.tcp_host or "127.0.0.1", k.tcp_port, k, k.default_port))
+
+    def _upgrade_paths(self):
+        from ..upgrade_manager import repo_root_from_config, source_repo_root, upgrade_paths
+        root = repo_root_from_config(getattr(self._cfg, "source_path", None))
+        return upgrade_paths(root), source_repo_root(root)
+
+    async def _upgrade_status(self, req: HTTPRequest, sess) -> HTTPResponse:
+        if sess is None or not sess.is_sysop:
+            return HTTPResponse.forbidden()
+        from ..upgrade_manager import detect_upgrade_availability, read_upgrade_status
+        paths, source = self._upgrade_paths()
+        # git ls-remote reaches GitHub: keep it off the event loop.
+        availability = await asyncio.to_thread(detect_upgrade_availability, source, __version__)
+        return HTTPResponse.json({
+            "status": read_upgrade_status(paths.status_path),
+            "availability": availability,
+            "source_repo_root": str(source),
+            "log_path": str(paths.log_path),
+            "service_unit": "pypbbs-upgrade.service",
+            "watch_unit": "pypbbs-upgrade.path",
+        })
+
+    async def _queue_upgrade(self, req: HTTPRequest, sess) -> HTTPResponse:
+        if sess is None or not sess.is_sysop:
+            return HTTPResponse.forbidden()
+        from ..upgrade_manager import queue_upgrade_request, read_upgrade_status
+        try:
+            body = json.loads(req.body or b"{}")
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return HTTPResponse.bad_request("Invalid JSON")
+        user = await self._store.get_user(sess.call)
+        if user is None or user.privilege != PRIV_SYSOP or not user.password_hash or not verify_password(str(body.get("password", "")), user.password_hash):
+            LOG.warning("web: upgrade reauthentication failed for %s", sess.call)
+            return HTTPResponse.bad_request("Current password is incorrect")
+        paths, source = self._upgrade_paths()
+        if read_upgrade_status(paths.status_path).get("state") == "running":
+            return HTTPResponse.json({"error": "An upgrade is already running"}, status=409)
+        request = queue_upgrade_request(
+            paths.request_path, requested_by=sess.call,
+            current_version=__version__, source_repo_root=str(source),
+        )
+        LOG.warning("web: %s queued a software upgrade from %s", sess.call, __version__)
+        return HTTPResponse.json({"ok": True, "queued": True, "request": request})
 
     async def _sysop_control(self, req: HTTPRequest, sess) -> HTTPResponse:
         if sess is None or not sess.is_sysop:

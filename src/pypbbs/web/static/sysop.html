@@ -18,7 +18,7 @@
   <div class="mast-actions">
     <div class="statusline" id="who" title="Who is signed in, whether live updates are connected, and the pyPBBS version.">Awaiting System Operator login.</div>
     <div class="actions">
-      <a class="btn btn-ghost mast-link" href="/" title="Open the public pyPBBS web page (no login needed).">Public Page</a>
+      <a class="btn btn-ghost mast-link" id="public-link" href="/" title="Open the public pyPBBS web page (no login needed).">Public Page</a>
       <button class="btn btn-ghost" id="reload-btn" onclick="refreshConsole()" style="display:none" title="Reload the current view and the At A Glance counts from the backend.">Refresh Console</button>
       <button class="btn btn-ghost themebtn" onclick="toggleTheme()" title="Switch between the dark and light themes.">Toggle Theme</button>
       <button class="btn btn-ghost" id="logout-btn" onclick="logout()" style="display:none" title="End the current System Operator web session.">Log Out</button>
@@ -76,6 +76,7 @@
           <button onclick="showView('users')" id="nav-users" title="Callsign accounts: privileges, passwords, home BBS and registration."><strong>Users</strong><span>Registry</span></button>
           <button onclick="showView('neighbors')" id="nav-neighbors" title="Partner BBSes this node forwards mail with, and their schedules."><strong>Neighbors</strong><span>Forwarding</span></button>
           <button onclick="showView('services')" id="nav-services" title="Which services are running: Telnet, RF (KISS/AX.25), web, forwarding."><strong>Services</strong><span>Radio</span></button>
+          <button onclick="showView('sa818')" id="nav-sa818" title="Frequency, tones, squelch and audio of an SA818 radio module (Kits4Hams SHARI boards; micro nodes and testing)."><strong>SA818</strong><span>Radio Module</span></button>
           <button onclick="showView('config')" id="nav-config" title="Node identity, greeting, RF access, radio (KISS) and beacon settings."><strong>Configuration</strong><span>Node Settings</span></button>
         </div>
       </div>
@@ -360,6 +361,44 @@
   </div>
 </div>
 
+<!-- SA818 -->
+<div class="view" id="view-sa818">
+  <div class="section-header">
+    <div><h2>SA818 radio module</h2><div class="subtle">For SA818 radio modules (NiceRF SA818/SA818S, or the compatible Dorji DRA818), as on Kits4Hams SHARI boards: 1 W modules meant for micro nodes and testing, not a full-power station. Settings go to the radio over its serial port and are saved in <code id="sa818-conf">/etc/sa818.conf</code>, which <code>sa818.service</code> re-sends at boot. Seldom needed after setup.</div></div>
+  </div>
+  <ul class="dw-warn" id="sa818-warnings"></ul>
+  <div class="config-sections">
+    <fieldset class="cfg-section">
+      <legend>Channel</legend>
+      <div class="form-row"><label for="sa818-rx">Receive (MHz)</label><input id="sa818-rx" type="number" step="0.0001" min="134" max="480" title="134-174 MHz (SA818-V) or 400-480 MHz (SA818-U)."></div>
+      <div class="form-row"><label for="sa818-tx">Transmit (MHz)</label><input id="sa818-tx" type="number" step="0.0001" min="134" max="480" title="Same as receive for simplex; different for a repeater split."></div>
+      <div class="form-row"><label for="sa818-tx-tone">Transmit tone</label><select id="sa818-tx-tone" title="CTCSS or DCS sent with the transmission. Packet normally uses none."></select></div>
+      <div class="form-row"><label for="sa818-rx-tone">Receive tone</label><select id="sa818-rx-tone" title="Only open the squelch for signals carrying this tone. Packet normally uses none."></select></div>
+      <div class="form-row"><label for="sa818-squelch">Squelch (0-8)</label><input id="sa818-squelch" type="number" min="0" max="8" title="0 is open (Dire Wolf does its own carrier detect). 1 is the usual setting for packet."></div>
+      <div class="form-row"><label for="sa818-bw">Bandwidth</label><select id="sa818-bw"><option value="wide">Wide (25 kHz)</option><option value="narrow">Narrow (12.5 kHz)</option></select></div>
+    </fieldset>
+    <fieldset class="cfg-section">
+      <legend>Audio</legend>
+      <div class="form-row"><label for="sa818-volume">Volume (1-8)</label><select id="sa818-volume" title="Receive audio level from the module."><option value="">Leave unchanged</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></div>
+      <div class="form-row"><label for="sa818-emphasis">Pre/de-emphasis</label><select id="sa818-emphasis"><option value="">Leave unchanged</option><option value="on">On</option><option value="off">Off (flat)</option></select></div>
+      <div class="form-row"><label for="sa818-highpass">High-pass filter</label><select id="sa818-highpass"><option value="">Leave unchanged</option><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="form-row"><label for="sa818-lowpass">Low-pass filter</label><select id="sa818-lowpass"><option value="">Leave unchanged</option><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="form-row"><label for="sa818-port">Serial port</label><input id="sa818-port" type="text" placeholder="/dev/ttyUSB0" title="The module's serial port (a CH340 USB serial adapter on Kits4Hams SHARI boards)."></div>
+    </fieldset>
+    <fieldset class="cfg-section">
+      <legend>Radio</legend>
+      <dl class="dw-conf span-all" id="sa818-radio"><dt>Radio</dt><dd>Not read yet.</dd></dl>
+      <div class="form-actions span-all">
+        <button class="btn btn-primary btn-sm" onclick="programSa818()" title="Send these settings to the radio. They are saved only if the radio accepts every one.">Program radio</button>
+        <button class="btn btn-sm" onclick="querySa818()" title="Ask the radio whether it answers, its firmware version, and the signal level now.">Read radio</button>
+        <button class="btn btn-ghost btn-sm" onclick="loadSa818()" title="Put the saved settings back in the form.">Reload saved</button>
+        <span class="dim" id="sa818-message"></span>
+      </div>
+      <pre class="sa818-log span-all hidden" id="sa818-log"></pre>
+    </fieldset>
+  </div>
+</div>
+
 <!-- SERVICES -->
 <div class="view" id="view-services">
   <div class="section-header">
@@ -398,6 +437,16 @@
         <button class="btn btn-sm" onclick="applyDirewolf()" title="Send the saved TXDELAY/TXTAIL/PERSIST/SLOTTIME to Dire Wolf now. pyPBBS also sends them every time it connects.">Apply timing now</button>
         <button class="btn btn-ghost btn-sm" onclick="loadDirewolf()" title="Re-read direwolf.conf and check the KISS port again.">Check again</button>
         <span class="dim" id="dw-message"></span>
+      </div>
+    </fieldset>
+    <fieldset class="cfg-section">
+      <legend>Software Upgrade</legend>
+      <p class="section-note span-all">Upgrades install the newest pyPBBS release from GitHub. A root-only job takes a backup first, restarts pyPBBS, checks it answers, and puts back what was running if anything fails. Sessions are dropped and the BBS is down for about a minute. Needs the SysOp password above.</p>
+      <div class="span-all"><table><tbody id="upgrade-status"><tr><td>Loading…</td></tr></tbody></table></div>
+      <div class="form-actions span-all">
+        <button class="btn btn-sm" id="upgrade-run" onclick="runUpgrade()" title="Queue the upgrade. It runs as root and survives this console restarting.">Upgrade now</button>
+        <button class="btn btn-ghost btn-sm" onclick="loadUpgrade(true)" title="Ask GitHub for the newest pyPBBS release.">Check for upgrade</button>
+        <span class="dim" id="upgrade-message"></span>
       </div>
     </fieldset>
   </div>
@@ -443,6 +492,6 @@
 
 <div id="toast-area"></div>
 <script src="sysop.js"></script>
-<script src="/help.js"></script>
+<script src="help.js"></script>
 </body>
 </html>

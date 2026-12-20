@@ -75,18 +75,24 @@ sudo bash deploy/uninstall.sh
 
 ### Upgrade path
 
-For an existing install, update the checkout and run the upgrade helper:
+Upgrade from the console (**Services → Software Upgrade**) or from a shell.
+Both install the newest tagged release from GitHub, take a backup first,
+restore the running services if anything fails, and check that pyPBBS
+answers afterwards. The full guide, including the one-time `/usr/src/pyPBBS`
+checkout, is [`docs/upgrades.md`](docs/upgrades.md).
 
 ```bash
-cd /path/to/pyPBBS
-git pull --ff-only
+cd /usr/src/pyPBBS
+sudo git fetch --tags origin && sudo git checkout v1.0.1
 sudo bash deploy/upgrade.sh
 sudo bash deploy/doctor.sh
 ```
 
-`upgrade.sh` backs up the installed config under
-`/home/pypbbs/pyPBBS/config/backups/`, syncs the application tree,
-refreshes systemd/fail2ban/logrotate files, and restarts both services. It
+`upgrade.sh` writes a backup of `config/`, `data/` and `logs/` to
+`/root/pypbbs-backups/` (newest five kept) and of the config alone under
+`/home/pypbbs/pyPBBS/config/backups/`, syncs the application tree, installs
+missing packages, refreshes systemd/fail2ban/logrotate files, and restarts
+both services. It
 disables the legacy `pypbbs-forward.timer` because the core service runs
 the forwarding scheduler. It also migrates the old hyphenated web unit name:
 `pypbbs-web.service` is
@@ -97,8 +103,14 @@ After upgrading, check:
 ```bash
 systemctl status pypbbs.service
 systemctl status pypbbsweb.service
-curl -fsS http://127.0.0.1:8080/api/health
+curl -fsS http://127.0.0.1:8080/api/health   # SysOp console listener
+curl -fsS http://127.0.0.1:8081/api/health   # public listener
 ```
+
+See also [`docs/installation.md`](docs/installation.md) (packages,
+including Dire Wolf on radio hosts) and
+[`docs/web-and-nginx.md`](docs/web-and-nginx.md). SA818 radio modules
+(Kits4Hams SHARI micro nodes) are covered in [`docs/sa818.md`](docs/sa818.md).
 
 ### Additional deploy scripts
 
@@ -168,28 +180,27 @@ journalctl -u pypbbsweb.service -n 100 --no-pager
 systemctl restart pypbbsweb.service
 ```
 
-It listens on `[web] host / port`, which defaults to `127.0.0.1:8080`. The
-public BBS UI is served at `/` when `[public_web] enabled = true`, and the sysop
-console is always served at `/sysop`. For remote browser access, keep the
-service bound to loopback and proxy it with nginx:
+It runs two listeners, the same ports as pyCluster and pyAPRS:
+
+- the SysOp console on `[web]`, default `127.0.0.1:8080`
+- the public BBS page on `[public_web]`, default `127.0.0.1:8081`, shown
+  while `[public_web] enabled = true` (switchable live)
+
+For LAN access bind both to `0.0.0.0`; for internet access keep them on
+loopback and put nginx in front, which serves the public page at `/` and the
+console at `/sysop/`, with optional TLS:
 
 ```bash
-sudo bash deploy/setup-nginx.sh --domain bbs.example.net --email admin@example.net
+sudo bash deploy/setup-nginx.sh --interactive
+sudo bash deploy/setup-nginx.sh --public-host bbs.example.net --tls-mode letsencrypt --email admin@example.net
 ```
 
-For operator-only or private-admin deployments, the nginx helper can also add
-IP allowlists or HTTP basic auth around `/sysop`, `/api/`, and `/ws`:
-
-```bash
-sudo bash deploy/setup-nginx.sh \
-  --domain bbs.example.net \
-  --email admin@example.net \
-  --admin-allow 192.0.2.0/24
-```
+`--admin-allow CIDR` and `--admin-basic-auth FILE` optionally guard
+`/sysop/`. Everything is in [`docs/web-and-nginx.md`](docs/web-and-nginx.md).
 
 ### Sysop Console (`/sysop`)
 
-A password-authenticated single-page application for node operators. Accessible at `http://127.0.0.1:8080/sysop` by default (bind to loopback and proxy via nginx for external access).
+A password-authenticated single-page application for node operators. Opened directly at `http://<node>:8080/`, or at `/sysop/` behind nginx.
 
 The sysop console login form expects a callsign and password. On a packaged
 install, `deploy/install.sh` creates the initial `SYSOP` account and prints the
@@ -214,7 +225,8 @@ or paste a token manually.
 - User management — list users, set privilege (user/sysop), reset passwords, delete accounts
 - White Pages — look up and edit WP entries
 - Neighbor management — view configured forward neighbors and runtime stats
-- Services — view core/web status and forwarding errors; change public UI, forwarding, beacons, PACTOR, and radio mode after re-entering the SYSOP password
+- Services — view core/web status and forwarding errors; change public UI, forwarding, beacons, PACTOR, and radio mode after re-entering the SYSOP password; check Dire Wolf timing; upgrade to the newest release
+- SA818 — read and program the SA818 radio module on Kits4Hams SHARI micro nodes ([`docs/sa818.md`](docs/sa818.md))
 - Node config — edit node presentation fields; the core restarts to use saved values
 - Statistics dashboard — message counts, connected sessions, forwarding history
 - Live session monitor — see who is connected and on which transport
@@ -470,11 +482,14 @@ generated by `deploy/install.sh` and written to
 ```toml
 [public_web]
 enabled = true
+host    = "127.0.0.1"
+port    = 8081
 ```
 
-The current web service serves the public UI and sysop console from `[web]`.
-The legacy `host` and `port` keys may be present in config files but are not a
-separate systemd service or listener.
+The public page has its own listener in `pypbbsweb.service`. `enabled`
+switches the page itself (also `SYSOP PUBLIC ON|OFF`) without a restart;
+`host`/`port` take effect when the web service restarts. Before this change
+both pages shared `[web]`'s port.
 
 ---
 

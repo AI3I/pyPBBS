@@ -12,6 +12,8 @@ KEEP_CONFIG="${KEEP_CONFIG:-1}"
 log "uninstalling pyPBBS from $PYPBBS_APP_DIR"
 disable_service
 stop_service
+systemctl disable --now "$PYPBBS_UPGRADE_PATH_NAME" >/dev/null 2>&1 || true
+rm -f "$PYPBBS_UPGRADE_SOURCE_CHECK"
 
 for unit in \
   "$PYPBBS_SERVICE_NAME" \
@@ -19,7 +21,9 @@ for unit in \
   "$PYPBBS_FORWARD_SERVICE_NAME" \
   "$PYPBBS_FORWARD_TIMER_NAME" \
   "$PYPBBS_RETENTION_SERVICE_NAME" \
-  "$PYPBBS_RETENTION_TIMER_NAME"
+  "$PYPBBS_RETENTION_TIMER_NAME" \
+  "$PYPBBS_UPGRADE_SERVICE_NAME" \
+  "$PYPBBS_UPGRADE_PATH_NAME"
 do
   rm -f "$PYPBBS_SYSTEMD_DIR/$unit"
 done

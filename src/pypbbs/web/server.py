@@ -268,7 +268,16 @@ class HTTPServer:
         *,
         ws_handler: Callable[[WebSocket, HTTPRequest], Awaitable[None]] | None = None,
         static_dir: Path | None = None,
+        strip_prefix: str = "",
+        index_file: str = "index.html",
+        guard: RequestHandler | None = None,
     ) -> None:
+        # strip_prefix lets the console listener answer both /x and /sysop/x
+        # (direct and behind nginx); guard runs before static files and the
+        # app, so a listener can refuse paths that belong to the other one.
+        self._strip_prefix = strip_prefix.rstrip("/")
+        self._index_file = index_file
+        self._guard = guard
         self._host       = host
         self._port       = port
         self._handler    = handler
@@ -320,6 +329,16 @@ class HTTPServer:
             req = await self._parse_request(reader, peer)
             if req is None:
                 return
+            prefix = self._strip_prefix
+            if prefix and (req.path == prefix or req.path.startswith(prefix + "/")):
+                req = replace(req, path=req.path[len(prefix):] or "/")
+            if self._guard is not None:
+                refused = await self._guard(req)
+                if refused is not None:
+                    await self._write_response(writer, refused)
+                    if req.header("connection").lower() == "close":
+                        return
+                    continue
 
             # WebSocket upgrade?
             if (req.header("upgrade").lower() == "websocket"
@@ -443,7 +462,7 @@ class HTTPServer:
     def _serve_static(self, req: HTTPRequest) -> HTTPResponse | None:
         assert self._static_dir is not None
         # Map / → index.html
-        rel = req.path.lstrip("/") or "index.html"
+        rel = req.path.lstrip("/") or self._index_file
         # Security: reject path traversal
         try:
             target = (self._static_dir / rel).resolve()

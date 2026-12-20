@@ -1,7 +1,8 @@
 "use strict";
 // pyPBBS system operator console
 
-const API = "";
+// "/sysop" behind nginx, "" when the console is opened on its own port.
+const API = window.location.pathname.startsWith("/sysop") ? "/sysop" : "";
 let SESSION = null;
 let WS      = null;
 let _msgs   = [];
@@ -14,7 +15,7 @@ let _currentMsgId = null;
 document.addEventListener("DOMContentLoaded", async () => {
   applyTheme();
   applyTooltips();
-  fetch("/api/health").then(r => r.json()).then(h => { _version = h.version || ""; updateStatusLine(); }).catch(() => {});
+  fetch(API + "/api/health").then(r => r.json()).then(h => { _version = h.version || ""; updateStatusLine(); }).catch(() => {});
   const saved = localStorage.getItem("pb_sysop_session");
   if (saved) {
     try {
@@ -89,7 +90,7 @@ function showAuthUI() {
 function connectWS() {
   if (!SESSION) return;
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  WS = new WebSocket(`${proto}://${location.host}/ws?token=${SESSION.token}`);
+  WS = new WebSocket(`${proto}://${location.host}${API}/ws?token=${SESSION.token}`);
   WS.onopen  = () => setWsStatus(true);
   WS.onclose = () => { setWsStatus(false); WS = null; setTimeout(connectWS, 5000); };
   WS.onmessage = (e) => {
@@ -124,7 +125,7 @@ function showView(name) {
   const loaders = {
     dashboard: loadDashboard, messages: loadMessages,
     users: loadUsers, neighbors: loadNeighbors, services: loadServices, config: loadConfig,
-    conference: loadConference,
+    conference: loadConference, sa818: loadSa818,
   };
   if (loaders[name]) loaders[name]();
 }
@@ -853,6 +854,60 @@ async function loadServices() {
     const radio = document.getElementById("service-radio");
     radio.value = state.radio === "disabled" ? "OFF" : state.radio.toUpperCase();
     loadDirewolf();
+    loadUpgrade();
+  } catch (e) { toast(e.message, "error"); }
+}
+
+// ---- Software upgrade (Services view; root-only worker as in pyCluster) -----
+let upgradePoll = null;
+async function loadUpgrade(announce = false) {
+  const msg = document.getElementById("upgrade-message");
+  if (announce) msg.textContent = "Checking GitHub…";
+  try {
+    const r = await apiFetch("/api/sysop/upgrade");
+    const st = r.status || {}, av = r.availability || {};
+    const when = e => e ? new Date(e * 1000).toLocaleString() : "–";
+    let lead;
+    if (st.state === "running") lead = `Upgrading now (requested by ${st.requested_by || "a SysOp"})${st.target_tag ? ` to ${st.target_tag}` : ""}.`;
+    else if (st.state === "failed") lead = `The last upgrade failed at ${when(st.finished_at_epoch)}${st.error ? `: ${st.error}` : ""}. Services that were running were restarted; see the log, and the pre-upgrade backup in /root/pypbbs-backups.`;
+    else if (av.available) lead = `pyPBBS ${av.available_version} is available.`;
+    else if (st.state === "complete") lead = `Upgraded at ${when(st.finished_at_epoch)}. This is the newest release.`;
+    else if (av.remote_checked) lead = "This is the newest release.";
+    else lead = "Could not check GitHub for releases.";
+    const tags = [];
+    if (av.latest_remote_tag) tags.push(`newest on GitHub ${av.latest_remote_tag}`);
+    if (av.latest_local_tag) tags.push(`newest downloaded ${av.latest_local_tag}`);
+    let source = av.source_repo_root || r.source_repo_root || "–";
+    if (!av.source_checkout) source += " (not a git checkout; console upgrades are off)";
+    else if (!av.source_secure) source += " (must be owned by root and not writable by others)";
+    else if (av.source_dirty) source += " (has local changes; clean it before upgrading)";
+    const rows = [
+      ["Status", lead],
+      ["Version", av.available ? `${av.current_version} → ${av.available_version}` : (av.current_version || "–")],
+      ["Releases", tags.join(", ") || (av.remote_error ? `Not available: ${av.remote_error}` : "No releases are tagged yet.")],
+      ["Source", source],
+      ["Log", r.log_path || "–"],
+    ];
+    document.getElementById("upgrade-status").innerHTML = rows.map(([k, v]) =>
+      `<tr><th>${escHtml(k)}</th><td>${escHtml(String(v))}</td></tr>`).join("");
+    document.getElementById("upgrade-run").disabled =
+      st.state === "running" || !av.source_checkout || !av.source_secure || !!av.source_dirty;
+    if (announce) msg.textContent = "";
+    clearTimeout(upgradePoll);
+    if (st.state === "running") upgradePoll = setTimeout(() => loadUpgrade(), 5000);
+  } catch (e) { msg.textContent = e.message; }
+}
+
+async function runUpgrade() {
+  const input = document.getElementById("service-password");
+  const password = input.value;
+  if (!password) { toast("Enter your current SysOp password.", "error"); input.focus(); return; }
+  if (!confirm("Upgrade pyPBBS now? Current sessions are disconnected and the BBS restarts.")) return;
+  try {
+    await apiFetch("/api/sysop/upgrade", { method: "POST", body: JSON.stringify({password}) });
+    input.value = "";
+    toast("Upgrade queued. This console will reconnect when pyPBBS is back.", "success");
+    setTimeout(() => loadUpgrade(), 3000);
   } catch (e) { toast(e.message, "error"); }
 }
 
@@ -1219,3 +1274,94 @@ setInterval(() => {
     loadConference();
   }
 }, 10000);
+
+// Public page link: "/" behind nginx; directly, the public listener's port.
+(async () => {
+  if (API) return;
+  try {
+    const health = await (await fetch("/api/health")).json();
+    const link = document.getElementById("public-link");
+    if (health.public_port) link.href = `${location.protocol}//${location.hostname}:${health.public_port}/`;
+    else link.classList.add("hidden");
+  } catch (e) { /* keep "/" */ }
+})();
+
+// ---- SA818 radio module ------------------------------------------------------
+const SA818_FIELDS = {RX: "sa818-rx", TX: "sa818-tx", TX_TONE: "sa818-tx-tone", RX_TONE: "sa818-rx-tone",
+  SQUELCH: "sa818-squelch", BW: "sa818-bw", VOLUME: "sa818-volume", EMPHASIS: "sa818-emphasis",
+  HIGHPASS: "sa818-highpass", LOWPASS: "sa818-lowpass", PORT: "sa818-port"};
+let _sa818Tones = false;
+
+function sa818Fill(c) {
+  Object.entries(SA818_FIELDS).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    let v = c[k] || "";
+    if ((k === "RX" || k === "TX") && v) v = String(Number(v));
+    if (el.tagName === "SELECT" && v && ![...el.options].some(o => o.value === v)) el.append(new Option(v, v));
+    el.value = v;
+  });
+}
+
+function sa818Log(rows) {
+  const pre = document.getElementById("sa818-log");
+  pre.textContent = (rows || []).map(r => `${r.command} -> ${r.reply || "(no reply)"}${r.ok ? "" : "   <-- refused"}`).join("\n");
+  pre.classList.toggle("hidden", !pre.textContent);
+}
+
+async function loadSa818() {
+  const msg = document.getElementById("sa818-message");
+  try {
+    const r = await apiFetch("/api/sysop/sa818");
+    if (!_sa818Tones) {
+      for (const id of ["sa818-tx-tone", "sa818-rx-tone"]) {
+        const sel = document.getElementById(id);
+        sel.replaceChildren(new Option("None", "none"));
+        const ct = document.createElement("optgroup"); ct.label = "CTCSS (Hz)";
+        r.ctcss.forEach(t => ct.append(new Option(t, t)));
+        const dcs = document.createElement("optgroup"); dcs.label = "DCS";
+        r.dcs.forEach(d => { dcs.append(new Option(`${d}N`, `${d}N`)); dcs.append(new Option(`${d}I (inverted)`, `${d}I`)); });
+        sel.append(ct, dcs);
+      }
+      _sa818Tones = true;
+    }
+    document.getElementById("sa818-conf").textContent = r.conf_path;
+    sa818Fill(r.config);
+    const notes = [];
+    if (!r.port_present) notes.push(["bad", `No serial port at ${r.port}. Is the radio board plugged in?`]);
+    else if (!r.port_usable) notes.push(["bad", `${r.port} is there, but this service may not open it (needs the dialout group).`]);
+    if (!r.conf_exists) notes.push(["note", `${r.conf_path} does not exist yet; programming the radio creates it if this service may write there.`]);
+    else if (!r.conf_writable) notes.push(["note", `${r.conf_path} is read-only for this service: the radio can be programmed, but settings will not be saved. Re-run the installer to fix.`]);
+    document.getElementById("sa818-warnings").innerHTML = notes.map(([c, t]) => `<li class="dw-${c}">${escHtml(t)}</li>`).join("");
+    msg.textContent = "";
+    sa818Log([]);
+  } catch (e) { msg.textContent = e.message; }
+}
+
+async function querySa818() {
+  const msg = document.getElementById("sa818-message");
+  msg.textContent = "Asking the radio…";
+  try {
+    const r = await apiFetch("/api/sysop/sa818/query", { method: "POST", body: "{}" });
+    const rows = r.ok
+      ? [["Radio", r.answers ? "answers" : `no answer (${r.connect || "silent"})`], ["Firmware", r.version || "-"],
+         ["Signal now", r.rssi === null ? (r.rssi_raw || "-") : `RSSI ${r.rssi}`]]
+      : [["Radio", r.error]];
+    document.getElementById("sa818-radio").innerHTML = rows.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(String(v))}</dd>`).join("");
+    msg.textContent = "";
+  } catch (e) { msg.textContent = e.message; }
+}
+
+async function programSa818() {
+  const msg = document.getElementById("sa818-message");
+  const body = {};
+  Object.entries(SA818_FIELDS).forEach(([k, id]) => { body[k] = document.getElementById(id).value.trim(); });
+  if (!confirm(`Program the radio: receive ${body.RX} MHz, transmit ${body.TX} MHz, tones ${body.TX_TONE}/${body.RX_TONE}? A wrong frequency takes this BBS off its channel.`)) return;
+  msg.textContent = "Programming…";
+  try {
+    const r = await apiFetch("/api/sysop/sa818/program", { method: "POST", body: JSON.stringify(body) });
+    sa818Log(r.log);
+    if (r.config) sa818Fill(r.config);
+    msg.textContent = r.ok ? (r.saved ? "The radio took the settings and they are saved." : r.error) : r.error;
+    toast(r.ok ? "SA818 programmed" : "SA818 not changed", r.ok ? "success" : "error");
+  } catch (e) { msg.textContent = e.message; }
+}

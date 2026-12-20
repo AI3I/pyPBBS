@@ -44,10 +44,11 @@ host        = "127.0.0.1"
 port        = 8080
 
 [public_web]
+# Public BBS page on its own listener (the SysOp console is [web]).
+# See docs/web-and-nginx.md. `enabled` switches live; host/port need a restart.
 enabled    = false
 host       = "127.0.0.1"
 port       = 8081
-static_dir = ""    # leave empty to use the bundled web/public_bbs/static path
 
 [store]
 sqlite_path = "./data/pypbbs.db"

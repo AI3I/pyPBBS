@@ -291,21 +291,35 @@ async def _serve_web(config_path: str) -> None:
     app.start()
 
     static_dir = Path(__file__).parent / "web" / "static"
+    # Two listeners, as in pyCluster: the SysOp console (web.port, served at
+    # /sysop/ behind nginx) and the public pages (public_web.port).
     server = HTTPServer(
         cfg.web.host,
         cfg.web.port,
         app.handle_request,
         ws_handler=app.handle_ws,
         static_dir=static_dir,
+        strip_prefix="/sysop",
+        index_file="sysop.html",
     )
     await server.start()
+    public_server = HTTPServer(
+        cfg.public_web.host,
+        cfg.public_web.port,
+        app.handle_request,
+        ws_handler=app.handle_ws,
+        static_dir=static_dir,
+        guard=app.public_guard,
+    )
+    await public_server.start()
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
 
-    LOG.info("serve-web: running on %s:%d", cfg.web.host, cfg.web.port)
+    LOG.info("serve-web: SysOp console on %s:%d, public pages on %s:%d",
+             cfg.web.host, cfg.web.port, cfg.public_web.host, cfg.public_web.port)
     await stop.wait()
     LOG.info("serve-web: shutting down")
 
@@ -589,9 +603,20 @@ async def _serve(config_path: str) -> None:
         app.handle_request,
         ws_handler=app.handle_ws,
         static_dir=static_dir,
+        strip_prefix="/sysop",
+        index_file="sysop.html",
     )
     await web_server.start()
-    LOG.info("serve: web on %s:%d", cfg.web.host, cfg.web.port)
+    public_server = HTTPServer(
+        cfg.public_web.host, cfg.public_web.port,
+        app.handle_request,
+        ws_handler=app.handle_ws,
+        static_dir=static_dir,
+        guard=app.public_guard,
+    )
+    await public_server.start()
+    LOG.info("serve: SysOp console on %s:%d, public pages on %s:%d",
+             cfg.web.host, cfg.web.port, cfg.public_web.host, cfg.public_web.port)
 
     # Wire conference state changes to WebSocket broadcast
     async def _conf_broadcast():

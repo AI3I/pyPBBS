@@ -741,3 +741,9 @@ main.shell { max-width: 1400px; padding: 24px; }
 .dw-conf { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: .9em; }
 .dw-conf dt { color: var(--muted); font-weight: 600; }
 .dw-conf dd { margin: 0; font-family: var(--mono); overflow-wrap: anywhere; }
+.sa818-log { margin: 8px 0 0; padding: 10px; border-radius: 6px; background: var(--surface-2, rgba(127,127,127,.08)); font-size: 13px; white-space: pre-wrap; }
+#view-sa818 .dw-warn:empty { display: none; }
+/* SA818: Channel and Audio side by side, the Radio box full width below (same in all three apps). */
+#view-sa818 .config-sections { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#view-sa818 .config-sections > .cfg-section:last-child { grid-column: 1 / -1; }
+@media (max-width: 760px) { #view-sa818 .config-sections { grid-template-columns: 1fr; } }

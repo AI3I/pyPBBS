@@ -1,0 +1,9 @@
+[Unit]
+Description=pyPBBS upgrade request watcher
+
+[Path]
+PathExists=/home/pypbbs/pyPBBS/data/upgrade-request.json
+Unit=pypbbs-upgrade.service
+
+[Install]
+WantedBy=multi-user.target
